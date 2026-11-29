@@ -1,0 +1,16 @@
+# CODEOWNERS — auto-assigns reviewers to PRs by path
+# Format: <pattern> <@github-username or @org/team>
+# Last match wins. Docs: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default owner for everything
+*                           @aziib
+
+# Core configuration — owner review required
+AGENTS.md                   @aziib
+.agents/                    @aziib
+hooks.json                  @aziib
+
+# Skills and agents — high-impact, review carefully
+.agents/skills/             @aziib
+.agents/agents/             @aziib
+.agents/hooks/              @aziib

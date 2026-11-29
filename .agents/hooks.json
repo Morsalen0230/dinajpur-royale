@@ -1,0 +1,110 @@
+{
+  "game-studios": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "bash .agents/hooks/ag-hook.sh SessionStart session-start.sh",
+        "timeout": 25
+      },
+      {
+        "type": "command",
+        "command": "bash .agents/hooks/ag-hook.sh SessionStart detect-gaps.sh",
+        "timeout": 15
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "bash .agents/hooks/ag-hook.sh PreInvocation --flush-notes",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-commit.sh",
+            "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-push.sh",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-registry.sh",
+            "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-write.sh",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "view_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-read.sh",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PreToolUse log-agent.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PostToolUse validate-assets.sh",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PostToolUse validate-skill-change.sh",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .agents/hooks/ag-hook.sh PostToolUse log-agent-stop.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash .agents/hooks/ag-hook.sh Stop session-stop.sh",
+        "timeout": 15
+      }
+    ]
+  }
+}
