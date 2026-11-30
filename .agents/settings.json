@@ -1,10 +1,11 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/settings.json",
   "_comment": [
     "Reference permissions for the Antigravity CLI, converted from the upstream Claude Code settings.json.",
-    "Antigravity does not read this file. Copy the 'permissions' block into ~/.gemini/antigravity-cli/settings.json (open it with /settings),",
+    "Antigravity does not read this file. Copy the 'permissions' block into ~/.gemini/antigravity-cli/settings.json (open it with /config or /settings),",
     "or approve the same commands when the agent asks. Precedence: deny > ask > allow."
   ],
-  "agentMode": "default",
+  "agentMode": "",
   "permissions": {
     "allow": [
       "command(dir)",

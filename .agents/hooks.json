@@ -4,19 +4,19 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "bash .agents/hooks/ag-hook.sh SessionStart session-start.sh",
+        "command": "python3 hooks/ag-hook.py SessionStart session-start.sh || python hooks/ag-hook.py SessionStart session-start.sh",
         "timeout": 25
       },
       {
         "type": "command",
-        "command": "bash .agents/hooks/ag-hook.sh SessionStart detect-gaps.sh",
+        "command": "python3 hooks/ag-hook.py SessionStart detect-gaps.sh || python hooks/ag-hook.py SessionStart detect-gaps.sh",
         "timeout": 15
       }
     ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "bash .agents/hooks/ag-hook.sh PreInvocation --flush-notes",
+        "command": "python3 hooks/ag-hook.py PreInvocation --flush-notes || python hooks/ag-hook.py PreInvocation --flush-notes",
         "timeout": 10
       }
     ],
@@ -26,37 +26,37 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-commit.sh",
+            "command": "python3 hooks/ag-hook.py PreToolUse validate-commit.sh || python hooks/ag-hook.py PreToolUse validate-commit.sh",
             "timeout": 20
           },
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-push.sh",
+            "command": "python3 hooks/ag-hook.py PreToolUse validate-push.sh || python hooks/ag-hook.py PreToolUse validate-push.sh",
             "timeout": 15
           }
         ]
       },
       {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
         "hooks": [
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-registry.sh",
+            "command": "python3 hooks/ag-hook.py PreToolUse validate-registry.sh || python hooks/ag-hook.py PreToolUse validate-registry.sh",
             "timeout": 20
           },
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-write.sh",
+            "command": "python3 hooks/ag-hook.py PreToolUse validate-write.sh || python hooks/ag-hook.py PreToolUse validate-write.sh",
             "timeout": 20
           }
         ]
       },
       {
-        "matcher": "view_file",
+        "matcher": "read_file|view_file",
         "hooks": [
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PreToolUse validate-read.sh",
+            "command": "python3 hooks/ag-hook.py PreToolUse validate-read.sh || python hooks/ag-hook.py PreToolUse validate-read.sh",
             "timeout": 15
           }
         ]
@@ -66,7 +66,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PreToolUse log-agent.sh",
+            "command": "python3 hooks/ag-hook.py PreToolUse log-agent.sh || python hooks/ag-hook.py PreToolUse log-agent.sh",
             "timeout": 10
           }
         ]
@@ -74,16 +74,16 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
         "hooks": [
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PostToolUse validate-assets.sh",
+            "command": "python3 hooks/ag-hook.py PostToolUse validate-assets.sh || python hooks/ag-hook.py PostToolUse validate-assets.sh",
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PostToolUse validate-skill-change.sh",
+            "command": "python3 hooks/ag-hook.py PostToolUse validate-skill-change.sh || python hooks/ag-hook.py PostToolUse validate-skill-change.sh",
             "timeout": 10
           }
         ]
@@ -93,7 +93,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash .agents/hooks/ag-hook.sh PostToolUse log-agent-stop.sh",
+            "command": "python3 hooks/ag-hook.py PostToolUse log-agent-stop.sh || python hooks/ag-hook.py PostToolUse log-agent-stop.sh",
             "timeout": 10
           }
         ]
@@ -102,7 +102,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "bash .agents/hooks/ag-hook.sh Stop session-stop.sh",
+        "command": "python3 hooks/ag-hook.py Stop session-stop.sh || python hooks/ag-hook.py Stop session-stop.sh",
         "timeout": 15
       }
     ]

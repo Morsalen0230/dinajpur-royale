@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes go to the newest 1.3.x release only. Forks and
+Security fixes go to the newest 1.4.x release only. Forks and
 older releases are not supported.
 
 ## Reporting a Vulnerability
@@ -46,8 +46,8 @@ contributed code that executes in users' environments without their awareness.
   approval step
 
 ### Out of Scope
-- The behavior of the agent or the Antigravity CLI itself
-  (report to [Anthropic](https://www.anthropic.com/security))
+- The behavior of the Gemini models or Google Antigravity itself
+  (report via [Google Vulnerability Reward Program](https://bughunters.google.com/) or [Antigravity Support](https://antigravity.google/support))
 - Bugs in the user's Antigravity installation or editor extension
 - Theoretical vulnerabilities with no realistic attack path
 - Issues requiring physical access to the user's machine

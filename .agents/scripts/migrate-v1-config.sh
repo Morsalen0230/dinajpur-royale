@@ -399,7 +399,7 @@ fi
 
 # v1.0 /setup-engine wrote every specialist line as `agent-name (what it covers)`,
 # and the Unreal code line as `a-specialist (Blueprint) or b-specialist (C++)`.
-# Skills pass `specialists.*` straight to the Agent tool as a subagent_type, so
+# Skills pass `specialists.*` straight to `invoke_subagent` as `TypeName`, so
 # anything but the bare agent name is an agent that does not exist. Keep the
 # first agent name per entry; the prose goes to the report, not the yaml.
 S_CODE_RAW=$(tp_get "Engine Specialists" "Language/Code Specialist")

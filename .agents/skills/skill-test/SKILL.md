@@ -37,7 +37,7 @@ closely, the instructions cover each case, not that the agent follows them when 
 runs. `category`: the skill meets its category's rubric as written. `audit`:
 which skills and agents have specs, and when each was last checked. What a skill
 does shows only when it runs: a real request in a throwaway copy of the project,
-on each model you use, with and without the skill (Anthropic's Agent Skills best
+on each Gemini model you use, with and without the skill (Agent Skills best
 practices, "Build evaluations first").
 
 ---

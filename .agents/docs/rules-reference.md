@@ -1,44 +1,43 @@
-# Path-Specific Rules
+# Workspace Rules (`.agents/rules/`)
 
-Rules in `.agents/rules/` carry `paths:` frontmatter. Antigravity loads a
-path-scoped rule **when it READS a file matching one of those globs** — not on
-every tool use, and not when it creates one.
+Rules in `.agents/rules/` use Antigravity YAML frontmatter with `trigger: glob`
+and comma-separated `globs:` (or `trigger: always_on` for always-loaded rules).
+Antigravity loads a `glob`-scoped rule when the agent interacts with a file
+matching one of those patterns, and loads `always_on` rules unconditionally
+(subject to Antigravity's 24 KB per-file rule cap and 20,000-token aggregate
+rules budget).
 
 Three consequences, and none of them are optional reading:
 
-1. **Reading, not editing.** A rule scoped to a gameplay folder reaches the
-   model when a file there is opened. An agent that writes a brand-new file in that
-   directory without opening an existing one never sees it. Most work in this
-   framework creates files rather than reads them, so this is the common case,
-   not the corner case.
+1. **Path scoping.** A `glob` rule activates when matching files are touched.
+   Rules that must apply unconditionally belong in `AGENTS.md` or a
+   `trigger: always_on` rule file (such as `.agents/rules/coding-standards.md`,
+   kept separate so `AGENTS.md` stays safely under the 24 KB per-file cap even
+   when a large engine `VERSION.md` is imported).
 2. **Context, not enforcement.** A loaded rule is guidance the model weighs, the
    same as `AGENTS.md`. Anything that must hold regardless of what the model
-   decides belongs in a hook — `.agents/hooks/` already enforces JSON validity
-   and commit shape that way.
-3. **A rule with no `paths:` loads every session**, at the same priority as
-   `.agents/AGENTS.md`. That is the lever for a rule that must always apply; it
-   costs context in every session, so it is a deliberate trade, not a default.
+   decides belongs in a hook — `.agents/hooks/` enforces JSON validity, read
+   guards, and commit shape that way.
+3. **Every rule in `.agents/rules/` must declare a valid `trigger`.** Antigravity
+   silently discards rule files missing frontmatter or using an invalid trigger
+   value (valid: `always_on`, `model_decision`, `glob`, `manual`).
 
 Where a rule duplicates guidance an agent definition already carries, the two
 must agree. Contradicting instructions are resolved arbitrarily, so a rule and
 an agent stating different versions of the same standard is worse than either
 alone.
 
-To see which rules actually load, and why, wire the `InstructionsLoaded` hook —
-`.agents/hooks/log-instructions.sh` records every instruction file and its load
-reason (`session_start`, `path_glob_match`, `nested_traversal`, `include`,
-`compact`) to `production/session-logs/instructions-loaded.log`.
+**Expanded globs (no brace syntax).** Antigravity splits `globs:` on commas, so
+brace patterns (`*.{h,cpp}`, `{AI,Ai,ai}`) are expanded into explicit
+comma-separated patterns in each rule file. Unity and Unreal code globs name
+their file extensions (`.cs`, `.h`, `.cpp`) so case-insensitive matching never
+crosses into Godot's `assets/ui/` art.
 
-**Globs match regardless of case.** Antigravity 2.1.282 matches `paths:`
-gitignore-style and case-insensitively (observed; the docs do not say), so
-`Assets/**/UI/**` also matches a Godot project's `assets/ui/` art. That is why
-the Unity and Unreal code globs below name their file types.
+Paths are listed Godot · Unity · Unreal.
 
-Paths are listed Godot · Unity · Unreal. Folder names are shown in one case;
-each rule's own globs list the case variants (`{AI,Ai,ai}`).
-
-| Rule File | Path Pattern | Enforces |
+| Rule File | Trigger / Path Pattern | Enforces |
 | ---- | ---- | ---- |
+| `coding-standards.md` | `trigger: always_on` | Coding, design document, and testing standards (inlines `.agents/docs/coding-standards.md`) |
 | `gameplay-code.md` | `src/gameplay/**` · `Assets/**/Gameplay/**/*.cs` · `Source/**/Gameplay/**/*.{h,cpp}` | Data-driven values, delta time, no UI references |
 | `engine-code.md` | `src/core/**` · `Assets/**/Core/**/*.cs` · `Source/**/Core/**/*.{h,cpp}` | Zero allocs in hot paths, thread safety, API stability |
 | `ai-code.md` | `src/ai/**` · `Assets/**/AI/**/*.cs` · `Source/**/AI/**/*.{h,cpp}` | Performance budgets, debuggability, data-driven params |

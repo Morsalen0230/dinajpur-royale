@@ -128,8 +128,9 @@ except (AttributeError, ValueError):
 
 # Constructs that always print a COUNT line, zero included.
 STATIC = [
-    ("questions", "AskUserQuestion"),
-    ("subagents", "Agent-tool"), ("subagents", "Task-tool"), ("subagents", "subagent_type"),
+    ("questions", "ask_question"), ("questions", "AskUserQuestion"),
+    ("subagents", "invoke_subagent"), ("subagents", "Agent-tool"), ("subagents", "Task-tool"),
+    ("subagents", "TypeName"), ("subagents", "subagent_type"),
     ("subagents", "agent-type-list"),
     ("subagents", "cc-path:.agents/agents"), ("subagents", "cc-path:.agents/agent-memory"),
     ("skill-loading", "var:CLAUDE_SKILL_DIR"), ("skill-loading", "var:CLAUDE_SESSION_ID"),
@@ -137,12 +138,12 @@ STATIC = [
     ("skill-loading", "skillOverrides"),
     ("skill-loading", "cc-path:.agents/skills"), ("skill-loading", "cc-path:.agents/commands"),
     ("shell-lines", "shell-line"),
-    ("arguments", "$ARGUMENTS"), ("arguments", "$N"),
+    ("arguments", "{ARGS}"), ("arguments", "$ARGUMENTS"), ("arguments", "$N"),
     ("frontmatter", "tools-string"),
     ("instructions", "AGENTS.md"), ("instructions", "@import"),
-    ("instructions", "rule-file"), ("instructions", "rule-paths"),
+    ("instructions", "rule-file"), ("instructions", "rule-trigger"), ("instructions", "rule-paths"),
     ("instructions", "cc-path:.agents/rules"), ("instructions", "cc-path:.agents/AGENTS.md"),
-    ("hooks", "var:AGENTS_PROJECT_DIR"),
+    ("hooks", "var:AGENTS_PROJECT_DIR"), ("hooks", "cc-path:.agents/hooks.json"),
     ("settings", "cc-path:.agents/settings.json"), ("settings", "cc-path:.agents/settings.local.json"),
     ("settings", "cc-path:.agents/output-styles"),
     ("tools", "TodoWrite"), ("tools", "task-tools"),
@@ -156,7 +157,8 @@ STATIC_FEATURE = dict((c, f) for f, c in STATIC)
 # Under .agents/: what Antigravity itself reads, and the feature each belongs to.
 CC_PATHS = {"skills": "skill-loading", "commands": "skill-loading", "agents": "subagents",
             "agent-memory": "subagents", "rules": "instructions", "AGENTS.md": "instructions",
-            "settings.json": "settings", "settings.local.json": "settings", "output-styles": "settings"}
+            "hooks.json": "hooks", "settings.json": "settings", "settings.local.json": "settings",
+            "output-styles": "settings"}
 # The framework's own folders under .agents/ (anything else defaults to instructions).
 SHARED_FEATURE = {"hooks": "hooks", "scripts": "shell-lines", "statusline.sh": "settings"}
 SKILL_VARS = {"CLAUDE_SKILL_DIR", "CLAUDE_SESSION_ID", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"}
@@ -164,13 +166,17 @@ SKILL_PORTABLE = {"name", "description", "license", "compatibility", "metadata"}
 AGENT_PORTABLE = {"name", "description"}
 
 RX = {
+    "ask_question": re.compile(r"\bask_question\b"),
     "AskUserQuestion": re.compile(r"\bAskUserQuestion\b"),
+    "invoke_subagent": re.compile(r"\binvoke_subagent\b"),
     "Agent-tool": re.compile(r"`Agent`|\bAgent tool\b"),
+    "TypeName": re.compile(r"\bTypeName\b"),
     "subagent_type": re.compile(r"\bsubagent_type\b"),
     "TodoWrite": re.compile(r"\bTodoWrite\b"),
     "task-tools": re.compile(r"\bTask(?:Create|Get|List|Update|Output|Stop)\b"),
     "shell-line": re.compile(r"(?:^|\s)!`[^`]+`|^\s*```!"),
     "skillOverrides": re.compile(r"\bskillOverrides\b"),
+    "{ARGS}": re.compile(r"\{ARGS\}"),
     "$ARGUMENTS": re.compile(r"\$ARGUMENTS\b"),
     "$N": re.compile(r"(?<![\w$\\])\$\d\b"),
 }
@@ -178,9 +184,9 @@ RX = {
 TASK_TOOL = re.compile(r"\bTask tool\b|\bTask\(\s*(?:subagent_type|description|prompt)\b")
 TASK_TICKED = re.compile(r"`Task`")
 TASK_CONTEXT = re.compile(r"(?i)\bsub-?agents?\b|\bagents?\b|\balias\b|\bsubagent_type\b")
-VAR = re.compile(r"\$\{?(CLAUDE_[A-Z][A-Z0-9_]*)\}?")
+VAR = re.compile(r"\$\{?((?:CLAUDE|AGENTS)_[A-Z][A-Z0-9_]*)\}?")
 PATH = re.compile(r"\.agents/([A-Za-z0-9_.-]+)")
-IMPORT = re.compile(r"(?:^|(?<=\s))@([~\w.-]*/[\w./-]+|[\w-]+\.[A-Za-z]{1,5})\b")
+IMPORT = re.compile(r"(?:^|(?<=\s))@(?:\[[^\]]+\]\(([^)]+)\)|([~\w.-]*/[\w./-]+|[\w-]+\.[A-Za-z]{1,5})\b)")
 CODE_SPAN = re.compile(r"`[^`]*`")
 HOOK_PAYLOAD = re.compile(
     r"\b(tool_input|tool_name|tool_response|hook_event_name|session_id|transcript_path|agent_id"
@@ -273,8 +279,10 @@ def imports_in(lines):
                     text, line = text + line, ""
                 else:
                     text, comment, line = text + line[:start], True, line[start + 4:]
-        for target in IMPORT.findall(CODE_SPAN.sub("", text)):
-            out.append((n, target))
+        for m in IMPORT.finditer(CODE_SPAN.sub("", text)):
+            target = m.group(1) or m.group(2)
+            if target:
+                out.append((n, target))
     return out
 
 
@@ -285,7 +293,7 @@ def scan_text(path, lines, skill=False, paths=True, imports=False):
             add("instructions", "@import", path, n)
     for n, line in enumerate(lines, start=1):
         for name, rx in RX.items():
-            if name in ("$ARGUMENTS", "$N") and not skill:
+            if name in ("{ARGS}", "$ARGUMENTS", "$N") and not skill:
                 continue
             if rx.search(line):
                 add(STATIC_FEATURE[name], name, path, n)
@@ -354,8 +362,8 @@ hook_files = [os.path.join(hook_dir, f) for f in sorted(os.listdir(hook_dir))
 statusline = os.path.join(claude, "statusline.sh")
 if os.path.isfile(statusline):
     hook_files.append(statusline)
-settings_file = os.path.join(claude, "settings.json")
-settings_files = [settings_file] if os.path.isfile(settings_file) else []
+settings_files = [p for p in (os.path.join(claude, "settings.json"),
+                              os.path.join(claude, "hooks.json")) if os.path.isfile(p)]
 
 scope_note = ""
 if skill_filter:
@@ -434,6 +442,8 @@ for path in read_rules:
     for n, key, value in frontmatter_lines(lines):
         if key == "paths":
             add("instructions", "rule-paths", path, n)
+        elif key == "trigger":
+            add("instructions", "rule-trigger", path, n)
 for path in read_docs:
     scan_text(path, read_lines(path), imports=os.path.normpath(path) in imported)
 
@@ -470,6 +480,21 @@ for path in read_settings:
         continue
     if not isinstance(data, dict):
         notes.append("%s is not a JSON object; only its text was read" % rel(path))
+        continue
+    if os.path.basename(path) == "hooks.json":
+        for hook_name, spec in data.items():
+            if not isinstance(spec, dict) or spec.get("enabled") is False:
+                continue
+            for event in ("SessionStart", "PreInvocation", "PostInvocation", "PreToolUse", "PostToolUse", "Stop"):
+                groups = spec.get(event)
+                if not isinstance(groups, list):
+                    continue
+                at = line_of('"%s"' % event) or 1
+                for group in groups:
+                    if not isinstance(group, dict):
+                        continue
+                    matcher = group.get("matcher") or ""
+                    add("hooks", "hook:%s%s" % (event, "[%s]" % matcher if matcher else ""), path, at)
         continue
     hooks_at = line_of('"hooks"')
     for event, groups in (data.get("hooks") or {}).items():

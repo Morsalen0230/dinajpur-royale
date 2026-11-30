@@ -17,23 +17,12 @@ check · 6 The report
    `design/game-brief.md`, which is the other game's. An `exists` row means the folder is
    already there: ask One-shot 1 section 6's question (carry on with that game, or a new one
    beside it). Any other failure: say what it printed and stop.
-2. **This session builds the game,** from section 2 on, at its own effort. A builder is started
-   only when the brief's Effort line names a level the person picked ("build it at medium") and
-   the `invoke_subagent` tool has an `effort` input: `TypeName` general-purpose, `effort` that level, no
-   model, in the foreground, and this whole prompt, filled in:
-
-   ```text
-   Build the browser game in prototypes/<name>/ from its brief, prototypes/<name>/brief.md.
-   Read .agents/skills/prototype/references/one-shot-2-build.md from "## 2. The rules" to its
-   end and follow it. Images the brief names: <its references/ files, or none>.
-   ```
-
-   An `invoke_subagent` tool with no `effort` input means `AGENTS_EFFORT_LEVEL` fixes every agent's
-   effort: build it here.
+2. **This session builds the game,** from section 2 on, at its own active thinking level.
+   Because Antigravity's `invoke_subagent` has no per-subagent `effort` input, always build in
+   this session (the user adjusts effort via `/effort <level>` in CLI or the thinking selector
+   in the Antigravity App before Build it).
 3. Say one line as it starts, with the time it started (the `time` row `one-shot-new.sh`
-   printed) and no estimate: "Building at this session's effort since <time>", "Building at
-   <effort> effort on a builder since <time>", or "Building at the effort
-   AGENTS_EFFORT_LEVEL sets since <time>".
+   printed) and no estimate: "Building at this session's effort since <time>".
 
    **Asked how long, or what we are waiting for,** while a build or a change is being made: run
    `date +%H:%M` first and count the minutes since it started (this `time` row, or the clock
@@ -44,8 +33,8 @@ check · 6 The report
    brief line by line. During a change those files are the first build's and say nothing: what
    is left is the One-shot 4 step this session is on (making it, its light check, then the
    accept question).
-4. The handover's Effort line is the true one: `this session's`, `<effort> (set on the
-   builder)`, or `set by AGENTS_EFFORT_LEVEL`. Never a level nobody set.
+4. The handover's Effort line is the true one: `this session's` (or the session's active
+   thinking level if explicitly set with `/effort`). Never guess or invent an effort level.
 5. The report (section 6) is the handover's material: a builder's comes back to this session,
    and built here, the lines go straight on the card. Check that
    `prototypes/<name>/evidence/check-run.yaml` is there; without it, the handover says "Not

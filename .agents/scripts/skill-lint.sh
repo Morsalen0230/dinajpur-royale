@@ -146,7 +146,7 @@ EOF
     split("", fmv); split("", h2seen); split("", phseen); split("", vcount); split("", named)
     fmstate = "missing"; badline = 0; h2total = 0; h2dist = 0; phdist = 0
     may = 0; bef = 0; apr = 0; askw = 0; nextall = 0; nextlast = 0; lastsec = ""; lastskills = ""
-    argsh = ""; argsat = 0; nfiles = 0; nlines = 0; skillread = 0; unreadable = ""
+    argsh = ""; argsat = 0; invhint = ""; nfiles = 0; nlines = 0; skillread = 0; unreadable = ""
     nextsec = 0; secskills = ""
   }
   function flush(   i, k, req, miss, nm, vs, wt, tools, fm, hint, aw, w, ctx) {
@@ -157,8 +157,8 @@ EOF
     }
     read++
     printf "skill\t%s\tfiles=%d\tlines=%d\n", cur, nfiles, nlines
-    # check 1: the five fields Check 1 requires
-    req = "name description argument-hint user-invocable allowed-tools"
+    # check 1: Antigravity skill frontmatter requires name and description
+    req = "name description"
     n = split(req, ra, " "); miss = ""
     for (i = 1; i <= n; i++) if (!(ra[i] in fmv)) miss = miss (miss == "" ? "" : ",") ra[i]
     if (fmstate == "bad") fm = "bad@" badline; else fm = fmstate
@@ -181,17 +181,24 @@ EOF
     printf "check3\t%s\tverdicts=%s\tassessment_words=%s\n", cur, (vs == "" ? "-" : vs), (aw == "" ? "-" : aw)
     # check 4
     tools = ""
-    if (cnt(fmv["allowed-tools"], "Write") > 0) tools = "Write"
-    if (cnt(fmv["allowed-tools"], "Edit") > 0) tools = tools (tools == "" ? "" : ",") "Edit"
+    if ("allowed-tools" in fmv) {
+      if (cnt(fmv["allowed-tools"], "Write") > 0) tools = "Write"
+      if (cnt(fmv["allowed-tools"], "Edit") > 0) tools = tools (tools == "" ? "" : ",") "Edit"
+    }
     printf "check4\t%s\tmay_i_write=%d\tbefore_writing=%d\tapproval=%d\task_write_lines=%d\twrite_tools=%s\n", cur, may, bef, apr, askw, (tools == "" ? "-" : tools)
     # check 5
     printf "check5\t%s\tlast_section=%s\tskills_named=%s\tnext_phrases=%d/%d\n", cur, (lastsec == "" ? "-" : lastsec), (lastskills == "" ? "-" : lastskills), nextall, nextlast
     # check 6
     ctx = ("context" in fmv && unq(fmv["context"]) == "fork") ? "yes" : "no"
     printf "check6\t%s\tcontext_fork=%s\tphases=%d\th2=%d\n", cur, ctx, phdist, h2dist
-    # check 7
-    if (!("argument-hint" in fmv)) hint = "absent"
-    else { hint = unq(trim(fmv["argument-hint"])); if (hint == "") hint = "empty" }
+    # check 7: frontmatter argument-hint or Antigravity body **Invocation:** line
+    if ("argument-hint" in fmv) {
+      hint = unq(trim(fmv["argument-hint"])); if (hint == "") hint = "empty"
+    } else if (invhint != "") {
+      hint = invhint
+    } else {
+      hint = "absent"
+    }
     printf "check7\t%s\thint=%s\targs_section=%s\n", cur, hint, (argsh == "" ? "-" : argsh "@" argsat)
   }
   function scan(path, isskill,    l, ll, n, infm, infence, key, v, h, sec, p, nmx, rc, started, nm2, cut, curkey, x) {
@@ -223,6 +230,10 @@ EOF
         continue
       }
       if (l ~ /^[ \t]*(```|~~~)/) infence = !infence
+      if (isskill && !infence && invhint == "" && match(l, /^\> \*\*Invocation:\*\* `[^`]+`/)) {
+        invhint = substr(l, RSTART, RLENGTH)
+        sub(/^\> \*\*Invocation:\*\* `/, "", invhint); sub(/`$/, "", invhint)
+      }
       ll = tolower(l)
       # Check 4 phrases, then Check 5 phrases, as those checks list them.
       may += occ(ll, "may i write"); bef += occ(ll, "before writing"); apr += occ(ll, "approval")

@@ -7,8 +7,8 @@ description: "Old name of /project-settings. Prints one line, then runs /project
 
 # /studio-settings — old name of /project-settings
 
-Several AI tools keep `/studio-settings` for a command of their own, so this skill is now
-`/project-settings`.
+Antigravity CLI reserves `/settings` (alias for `/config`) for its built-in settings editor, so this skill is now
+`/project-settings` (with `/studio-settings` kept as the alias).
 
 1. Print this line exactly, as the first line of your reply:
 

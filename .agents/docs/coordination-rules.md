@@ -22,24 +22,24 @@
 
 ## Model Tier Assignment
 
-Read `.agents/docs/model-tiers.md` on demand. It carries the tier table, the
-per-skill assignments and the authoring rule.
+Read `.agents/docs/model-tiers.md` on demand for the **Gemini 4** model guide
+(**Gemini 4 Carbon**, **Gemini 4 Neon**, **Gemini 4 Hydrogen**, and
+**Orchestrator**), thinking levels (`/effort`), and subagent `model:` tiers.
 
-**Key point:** whether a skill's `model:` is used
-depends on how the skill starts. Typed as `/skill-name`: yes, except a `flash`
-pin in auto mode. Started by the agent by reading its `SKILL.md` itself: no. Never tell a
-user a `flash` skill saves money; a `pro` skill typed in a Gemini Pro session
-costs more. The agent-side `model:` is a different mechanism, and is applied.
+**Key point:** Skills run on your active session model. Subagents use the
+`model:` tier in `.agents/agents/<name>.md` (`pro` for Tier-1 Directors and
+`lead-programmer`; `inherit` for all other 45 specialists so they follow your
+chosen Gemini 4 model).
 
-## Subagents vs Agent Teams
+## Subagents vs Multi-Agent Orchestrators
 
-This project uses two distinct multi-agent patterns:
+This project supports two multi-agent patterns in Google Antigravity:
 
-### Subagents (current, always active)
-Spawned via the `invoke_subagent` tool within a single Antigravity session. Used by all
-`team-*` skills and orchestration skills. Subagents share the session's
-permission context, run sequentially or in parallel within the session, and
-return results to the parent.
+### Subagents (default, always active)
+Spawned via `invoke_subagent` within a single Antigravity session. Used by all
+`team-*` skills and orchestration skills. Subagents inherit the session's
+permission context, run sequentially or in parallel (`Workspace: inherit`,
+`branch`, or `share`), and report results back to the parent.
 
 **When to spawn in parallel**: If two subagents' inputs are independent (neither
 needs the other's output to begin), spawn both `invoke_subagent` calls simultaneously
@@ -48,9 +48,11 @@ rather than waiting. Example: `/review-all-gdds` **Phase 2** (consistency) and
 Phase 1 loads the GDDs and both depend on it, so it is the one phase here that
 must NOT be parallelised.
 
-### Agent Teams (experimental — opt-in)
-Multiple independent Antigravity *sessions* coordinated via a shared task list.
-Opt-in only — read `.agents/docs/agent-teams.md` on demand before proposing one.
+### Native Antigravity Orchestrators (`/swarm`, `/boost`, `/teamwork`)
+For large parallel workstreams, deep iterative reasoning, or multi-milestone
+projects, Antigravity includes built-in multi-agent orchestrators and dynamic
+workflows (`run_workflow`). Read `.agents/docs/agent-teams.md` on demand before
+recommending one.
 
 ## Parallel Task Protocol
 

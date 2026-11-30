@@ -7,8 +7,8 @@ description: "Old name of /next-step. Prints one line, then runs /next-step. Onl
 
 # /studio-help — old name of /next-step
 
-Most AI tools keep `/studio-help` for a command of their own, so this skill is now
-`/next-step`.
+Antigravity CLI reserves `/help` for its built-in command reference, so this skill is now
+`/next-step` (with `/studio-help` kept as the alias).
 
 1. Print this line exactly, as the first line of your reply:
 

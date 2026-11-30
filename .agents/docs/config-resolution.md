@@ -50,16 +50,14 @@ mode, the bootstrap forms behave as follows:
 
 What that table rules out:
 
-- **No `${VAR:-x}` expansion.** It fails as "Contains expansion", and no grant
-  can approve it. `${CLAUDE_SKILL_DIR}` and `${AGENTS_PROJECT_DIR}` are fine: The agent
-  Code substitutes them as text before the check.
-- **No `${AGENTS_PROJECT_DIR}` for the path.** In a skill it is the directory
-  Antigravity was launched from, not the repo root, so it breaks when the agent
-  Code is started in a subdirectory.
-  `${CLAUDE_SKILL_DIR}` always names the skill's own folder.
-- **No `source … && …` compound.** Each part must be approved; `bash <file>
-  resolve_config` is one command. `yaml-helper.sh` dispatches only
-  `resolve_config` when executed, and finds the repo root from its own location.
+- **No `${VAR:-x}` expansion.** Use literal project-relative paths such as
+  `bash .agents/hooks/yaml-helper.sh resolve_config` in **Run first** blocks.
+- **No `${AGENTS_PROJECT_DIR}` for skill commands.** In a skill's **Run first**
+  block, run from the repository root using `.agents/hooks/yaml-helper.sh`
+  directly (the script resolves the repo root from its own location).
+- **No `source … && …` compound.** `bash .agents/hooks/yaml-helper.sh
+  resolve_config` is a single command that dispatches `resolve_config` directly
+  and always exits 0.
 - **The grant is required.** `allowed-tools` is what pre-approves an injected
   command. The pattern must include the literal `"` after the path — a pattern
   ending `…yaml-helper.sh *` does not match.

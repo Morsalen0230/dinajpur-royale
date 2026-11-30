@@ -1,114 +1,72 @@
-# Model Tier Assignment
+# Model Tier Assignment — Gemini 4 & Google Antigravity
 
-> ### When a skill's `model:` is used — skills only
->
-> On Antigravity 2.1.287: when it is used, a skill's `model:` overrides the
-> session model for the rest of the turn the skill runs in, and your next prompt
-> returns to the session model. Whether it is used depends on how the skill
-> starts:
->
-> | How the skill starts | Is `model:` used? |
-> |---|---|
-> | You type `/skill-name` in Manual (`default`) mode | Yes |
-> | You type `/skill-name` in auto mode | `flash`: no — auto mode does not support Gemini Flash, so the session keeps its model. `pro` and `pro`: not tested on 2.1.287 |
-> | The agent starts the skill itself, by reading its `SKILL.md` itself | No — the session model runs it |
-> | The skill has `context: fork` | Yes, typed or by reading its `SKILL.md` itself — it moves only the fork |
->
-> Two things follow:
->
-> - **An `pro` skill costs more in a Gemini Pro session.** Typing
->   `/architecture-review`, `/gate-check` or `/review-all-gdds` in Manual mode
->   moves that turn to Gemini Pro.
-> - **A `flash` skill saves nothing in auto mode** (this project's settings start
->   terminal sessions in Manual, but a user can switch) — or when the agent starts
->   it. Never tell a user a `flash` tier is saving them money.
->
-> Because the override ends at your next prompt, a skill that stops to ask you
-> something in chat finishes on the session model after you answer.
->
-> **This does NOT apply to agents.** `model:` in `.agents/agents/*.md` is a
-> different mechanism, spawned as a separate session rather than executed inline,
-> and Antigravity documents it as applied: it is second in the subagent model
-> order, after a `model` the agent passes for one invocation. See the agent section
-> below.
+Google Antigravity lets you choose any available **Gemini 4** model (or
+**Orchestrator**) for your primary session and adjust reasoning depth with
+thinking levels (`/effort` in the CLI, or the thinking level selector in the
+Antigravity App).
 
-Skills and agents are assigned tiers by task complexity. A tier is written as
-the alias `model:` takes, never as a model ID: Antigravity resolves each alias
-to the current model in that family, so this table does not change when a new
-model ships.
+## 1. Gemini 4 Models in Google Antigravity
 
-| Tier | `model:` | When to use |
-|------|----------|-------------|
-| **Gemini Flash** | `flash` | Read-only status checks, formatting, simple lookups — no creative judgment needed |
-| **Gemini Pro** | `pro` | Implementation, design authoring, analysis of individual systems — default for most work |
-| **Gemini Pro** | `pro` | Multi-document synthesis, high-stakes phase gate verdicts, cross-system holistic review |
-| **Session** | `inherit` | Agents only — runs on whatever model the session runs |
+| Model | CLI Identifier / Selection | Thinking Levels | Best Used For |
+| --- | --- | --- | --- |
+| **Orchestrator** _(recommended default)_ | `/model` → Orchestrator (`Orchestrator (Neon)` or `Orchestrator (Carbon)`) | Fixed (planner + executor hand-off) | Day-to-day game development: pairs a frontier planner (**Gemini 4 Neon** or **Gemini 4 Carbon**) with a fast executor (**Gemini 4 Hydrogen**) inside one turn |
+| **Gemini 4 Carbon** | `gemini-4-carbon` | `Low`, `Medium` (default), `High` | Deep architectural reasoning, holistic multi-GDD synthesis (`/review-all-gdds`, `/architecture-review`), high-stakes phase gates (`/gate-check`), complex systems debugging |
+| **Gemini 4 Neon** | `gemini-4-neon` | `Low`, `Medium` (default), `High`, `Extra` (`xhigh`) | Balanced frontier default (up to 512K context) for `/prototype`, `/design-system`, `/dev-story`, repo-level refactoring, and iterative builds |
+| **Gemini 4 Hydrogen** | `gemini-4-hydrogen` | `Low`, `Medium` (default), `High`, `Extra` (`xhigh`) | Fast everyday execution (available on all plans including Free & Plus): quick status checks, test scaffolding, boilerplate, balance tweaks, and Orchestrator execution |
 
-Skills with `model: flash` (6): `/next-step`, `/onboard`, `/project-stage-detect`,
-`/scope-check`, `/sprint-status`, and `/studio-help`, the old name of `/next-step`
+> **Thinking / effort levels:** Most Gemini 4 models offer `Low`, `Medium`, and
+> `High`. **Gemini 4 Neon** and **Gemini 4 Hydrogen** add **`Extra`** (`xhigh`
+> in the CLI, e.g. `agy --model gemini-4-neon-xhigh` or `/effort xhigh`) for
+> maximum reasoning depth. **Orchestrator** uses a fixed reasoning budget, so
+> `/effort` does not apply to it. Run `agy models` to see every identifier
+> available on your plan.
 
-> `/studio-help`, `/studio-settings` and `/changelog` are the old names of `/next-step`,
-> `/project-settings` and `/write-changelog`. Each carries the
-> `model:` of the skill it points to: typed as `/studio-help`, the old name runs on its
-> own pin, and it then starts the new skill in the same turn.
->
-> `/patch-notes` and `/write-changelog` are `pro`, not `flash`: both produce
-> **player-facing** copy and need judgement the cheapest tier is defined as not
-> doing. Full reasoning in each skill's own header.
->
-> `/project-settings` was moved off `flash` for the same reason. It does not only read
-> and format — it resolves every leaf with provenance and then compares the
-> configured rigor against the project's observable working practice. That is
-> synthesis, which is what the Gemini Flash row is defined as excluding.
+## 2. Subagent Model Tiers (`model:` in `.agents/agents/*.md`)
 
-Skills with `model: pro` (3): `/architecture-review`, `/gate-check`, `/review-all-gdds`
+Custom subagents in Google Antigravity declare a model **tier alias** in YAML
+frontmatter (`model:`), never a hard-coded model ID. Antigravity resolves each
+alias dynamically to the active model family:
 
-All other skills are Gemini Pro. When creating a new skill, assign Gemini Flash if it only
-reads and formats; assign Gemini Pro if it must synthesize 5+ documents with
-high-stakes output; otherwise write `model: pro` explicitly. Every skill
-declares a tier except `/prototype`, which has no `model:` line, so it runs on
-the session's model. Whether the tier takes effect depends on how the skill starts
-(see the table at the top of this file).
+| Frontmatter `model:` | Antigravity Resolution | When to Use |
+| --- | --- | --- |
+| `inherit` _(default)_ | Runs on the parent session's active model (**Gemini 4 Neon**, **Gemini 4 Carbon**, **Gemini 4 Hydrogen**, or **Orchestrator**) | Implementation, domain design, engine specialists, QA, audio, art, narrative — respects the user's chosen model and plan quota |
+| `pro` | Frontier reasoning tier (**Gemini 4 Carbon** / **Gemini 4 Neon** class) | High-stakes leadership & gate verdicts (`creative-director`, `technical-director`, `producer`) and system architecture (`lead-programmer`), ensuring frontier depth even from a Hydrogen session |
+| `flash` | Fast execution tier (**Gemini 4 Hydrogen** / Flash class) | Lightweight, read-only lookups and formatting subagents (and built-in `browser` / `research` tasks when speed matters) |
 
-**Agent model tiers.** 30 agents use `model: inherit` and run on the session's
-model. 19 are pinned:
+When calling `invoke_subagent` directly, the caller may also pass an explicit
+`Model` override (`inherit`, `pro`, `flash`, or `flash_lite`). Leave `Model`
+unset (`inherit`) unless a specific tier is needed.
 
-- **pro (3):** `creative-director`, `producer`, `technical-director`. Under an
-  Gemini Pro session a `pro` pin runs on the session's exact model, `[1m]` included,
-  so it never gets a smaller window than its parent.
-- **pro (16):** `lead-programmer`, `prototyper`, `devops-engineer`,
-  `community-manager` and the 12 engine sub-specialists:
-  `godot-csharp-specialist`, `godot-gdextension-specialist`,
-  `godot-gdscript-specialist`, `godot-shader-specialist`,
-  `ue-blueprint-specialist`, `ue-gas-specialist`, `ue-replication-specialist`,
-  `ue-umg-specialist`, `unity-addressables-specialist`,
-  `unity-dots-specialist`, `unity-shader-specialist`, `unity-ui-specialist`.
-  `/dev-story` and `/code-review` spawn the sub-specialists named in
-  `project.yaml`'s `specialists` block (which `/setup-engine` writes); `/team-ui` spawns
-  `unity-ui-specialist` and `ue-umg-specialist`; `/team-release` spawns
-  `devops-engineer` and `community-manager`, and `/team-live-ops` spawns
-  `community-manager`.
-- **flash (0):** no agent. The Gemini Flash row above is for read-only lookups and
-  formatting; every agent drafts, writes or judges. Building CI pipelines and
-  writing player-facing text are Gemini Pro work, as they are for `/patch-notes`.
+### Current Agent Assignments (49 agents)
 
-Every agent not named above is `inherit`. The `model:` line in the agent's own
-file is what runs.
+- **`pro` (4):** `creative-director`, `technical-director`, `producer`, and
+  `lead-programmer`. These four own phase-gate verdicts, pillar arbitration,
+  and cross-system architecture, so pinning them to `pro` protects decision
+  quality when the main session runs on **Gemini 4 Hydrogen**.
+- **`inherit` (45):** All department leads, specialists, and the 12 engine
+  sub-specialists (`godot-*`, `unity-*`, `ue-*`). They automatically inherit
+  whatever Gemini 4 model you selected (**Gemini 4 Neon**, **Gemini 4 Carbon**,
+  **Gemini 4 Hydrogen**, or **Orchestrator**), avoiding surprise quota usage
+  and letting you scale quality/speed directly with `/model` and `/effort`.
+- **`flash` (0):** Every studio agent drafts, reviews, or implements; none is a
+  pure formatting helper.
 
-A pin gets that model's context window, whatever the session runs. On the
-Anthropic API `pro` currently resolves to Gemini Pro 5.5 and `flash` to Gemini Flash
-5.5, both with a 1M window (Antigravity 2.1.304, 2026-10-21), so neither pin is
-smaller than a 1M session there; behind an LLM gateway a pin can resolve to an
-older model with a smaller window. A subagent starts from
-the brief it is given, not the parent's conversation, so this only matters when
-a brief is very large. If a pinned agent does overflow, run every subagent on
-the session's model with one line in your `.agents/settings.local.json`
-(Antigravity v2.1.257 or later):
+## 3. Skills and Session Models
 
-```json
-{ "env": { "AGENTS_SUBAGENT_MODEL_FORCE": "1" } }
-```
+Antigravity skills (`.agents/skills/<name>/SKILL.md`) do not take a `model:`
+frontmatter field — every skill runs on your active session model and thinking
+level. Recommended session models by workflow:
 
-It applies to **every** pin, the three `pro` directors included: under a
-Gemini Pro session they run on Gemini Pro too. `AGENTS_SUBAGENT_MODEL` alone does
-not do it: it applies only to agents that set no model of their own.
+- **Make a game (`/prototype`)**: **Gemini 4 Neon** (`High` or `Extra`) or
+  **Orchestrator (Neon)** for richer first builds; **Gemini 4 Hydrogen**
+  (`High`) works well on Free/Plus plans or for rapid iteration.
+- **Heavy design & gate reviews (`/architecture-review`, `/gate-check`,
+  `/review-all-gdds`, `/design-system`)**: **Gemini 4 Carbon** (`High`) or
+  **Gemini 4 Neon** (`High` / `Extra`).
+- **Story implementation (`/dev-story`, `/story-done`, `/code-review`)**:
+  **Orchestrator (Neon)** or **Orchestrator (Carbon)** so the planner reviews
+  architecture while **Gemini 4 Hydrogen** executes edits and runs tests.
+- **Quick navigation & status (`/next-step`, `/sprint-status`, `/scope-check`,
+  `/project-stage-detect`, `/onboard`)**: **Gemini 4 Hydrogen** (`Low` or
+  `Medium`), or run one turn on a different model in CLI with
+  `/model gemini-4-hydrogen /sprint-status`.

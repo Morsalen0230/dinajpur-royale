@@ -29,7 +29,7 @@
 # so), which would announce the release you already have. This file is replaced
 # with the rest of .agents/hooks/ on every upgrade, so its number is the
 # framework actually installed.
-UPDATE_CHECK_VERSION="1.3.0"
+UPDATE_CHECK_VERSION="1.4.0"
 UPDATE_CHECK_REPO="aziib/gemini-antigravity-game-studios"
 
 # This file's absolute path, taken before anything changes directory, so the

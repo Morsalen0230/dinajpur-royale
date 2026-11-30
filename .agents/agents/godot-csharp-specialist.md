@@ -10,7 +10,7 @@ tools:
   - replace_file_content
   - multi_replace_file_content
   - run_command
-model: pro
+model: inherit
 subagent: true
 ---
 

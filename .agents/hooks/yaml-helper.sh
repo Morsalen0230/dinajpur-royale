@@ -61,7 +61,7 @@
 #     Append a decision-log entry to production/session-logs/decision-log.md.
 #     Creates the file and directory if absent. Used by skills in
 #     autonomous mode to record decisions that would otherwise have
-#     been AskUserQuestion prompts.
+#     been ask_question prompts.
 #
 # Python fallback chain: python -> python3 -> py
 # Parses a YAML subset: nested maps + scalar leaves + arrays + comments
@@ -2292,7 +2292,7 @@ hook_warn() {
 # see .agents/docs/config-resolution.md. A `${VAR:-x}` or
 # `$( )` in the command fails that check as "Contains expansion" and no grant can
 # approve it; a `source … && resolve_config` compound needs every part approved.
-# `${CLAUDE_SKILL_DIR}` is substituted as text before the check, so one plain
+# A literal `.agents/hooks/yaml-helper.sh` path is resolved directly from the repo root.
 # `bash <path> resolve_config …` call is approvable by the matching grant in the
 # skill's own `allowed-tools`. That is also what lets a Bash-less agent preload
 # the skill.

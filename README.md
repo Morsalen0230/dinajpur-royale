@@ -30,7 +30,9 @@
 > scripts — is the original author's work, used under the MIT License. See
 > [Credits](#credits).
 >
-> Converted from upstream **v1.3.0** ("make me a game").
+> **v1.4.0** — Full Google Antigravity (App, CLI `agy`, IDE) and **Gemini 4**
+> (**Carbon**, **Neon**, **Hydrogen**, **Orchestrator**) compatibility, based on
+> upstream v1.3.0 ("make me a game").
 
 ## Make me a game
 
@@ -89,23 +91,41 @@ Then type `/prototype` (make me a game) or `/start` (guided onboarding). In the
 CLI, `/skills` lists every skill, `/agents` lists the studio's subagents and
 `/hooks` shows the checks that are active.
 
+## Gemini 4 Model Support
+
+Built for the **Gemini 4** model family and **Orchestrator** in Google Antigravity
+(select with `/model` in CLI or the model selector in the Antigravity App, and
+adjust thinking depth with `/effort low|medium|high|xhigh`):
+
+| Model | Best Used For | Thinking Levels |
+| --- | --- | --- |
+| **Orchestrator** _(recommended)_ | Day-to-day builds & `/dev-story` — plans with **Gemini 4 Neon** or **Carbon**, executes with **Gemini 4 Hydrogen** | Fixed (automatic planner/executor hand-off) |
+| **Gemini 4 Carbon** (`gemini-4-carbon`) | Deep architecture, `/architecture-review`, `/review-all-gdds`, `/gate-check`, complex systems design | `Low`, `Medium`, `High` |
+| **Gemini 4 Neon** (`gemini-4-neon`) | Balanced frontier default (up to 512K context) for `/prototype`, `/design-system`, and iterative builds | `Low`, `Medium`, `High`, `Extra` (`xhigh`) |
+| **Gemini 4 Hydrogen** (`gemini-4-hydrogen`) | Fast everyday coding, tests, status checks (`/sprint-status`, `/next-step`), available on all plans including Free & Plus | `Low`, `Medium`, `High`, `Extra` (`xhigh`) |
+
+Tier-1 Directors (`creative-director`, `technical-director`, `producer`) and
+`lead-programmer` use `model: pro`; all other 45 specialists use `model: inherit`
+so they automatically run on your selected Gemini 4 model. Full guide:
+[`.agents/docs/model-tiers.md`](.agents/docs/model-tiers.md).
+
 ## How the conversion maps
 
 | Claude Code (upstream) | Antigravity (this repo) |
 | ---- | ---- |
-| `CLAUDE.md` (with `@file` imports) | `AGENTS.md` (with `@[label](path)` imports) |
+| `CLAUDE.md` (with `@file` imports) | `AGENTS.md` (with `@[label](path)` imports, staying under the 24 KB per-file cap via `.agents/rules/coding-standards.md`) |
 | `.claude/skills/<name>/SKILL.md` | `.agents/skills/<name>/SKILL.md` — `name` + `description` frontmatter; each is a `/slash` command |
-| `.claude/agents/<name>.md` (`tools: Read, Write…`, `model: sonnet`) | `.agents/agents/<name>.md` (`tools:` list of `view_file`, `write_to_file`…, `model: pro/flash/inherit`, `subagent: true`) |
-| `.claude/rules/*.md` (`paths:`) | `.agents/rules/*.md` (`trigger: glob`, `globs:`) |
-| `.claude/settings.json` hooks | `.agents/hooks.json` → `.agents/hooks/ag-hook.sh` adapter → the original check scripts |
-| `.claude/settings.json` permissions | `.agents/settings.json` (reference; copy into `~/.gemini/antigravity-cli/settings.json`) |
-| `Agent` / `Task` tool, `subagent_type` | `invoke_subagent`, `TypeName` |
+| `.claude/agents/<name>.md` (`tools: Read, Write…`, `model: sonnet`) | `.agents/agents/<name>.md` (`tools:` YAML list, `model: pro\|inherit`, `subagent: true`, Gemini 4 tiering) |
+| `.claude/rules/*.md` (`paths:`) | `.agents/rules/*.md` (`trigger: glob` + `globs:` and `trigger: always_on`) |
+| `.claude/settings.json` hooks | `.agents/hooks.json` → `hooks/ag-hook.py` (cross-platform, dual App/CLI + IDE tool matchers) → check scripts |
+| `.claude/settings.json` permissions | `.agents/settings.json` (reference with `$schema`; copy into `~/.gemini/antigravity-cli/settings.json` via `/config`) |
+| `Agent` / `Task` tool, `subagent_type` | `invoke_subagent`, `TypeName` (plus native `/swarm`, `/boost`, `/teamwork`, `run_workflow`) |
 | `AskUserQuestion` | `ask_question` |
-| `Read` / `Write` / `Edit` / `Bash` / `Glob` / `Grep` | `view_file` / `write_to_file` / `replace_file_content` / `run_command` / `find_by_name` / `grep_search` |
+| `Read` / `Write` / `Edit` / `Bash` / `Glob` / `Grep` | `read_file` / `write_file` / `edit_file` (IDE: `view_file` / `write_to_file` / `replace_file_content`), `run_command`, `find_by_name`, `grep_search` |
 | `` !`command` `` skill preamble | A **Run first** block the agent executes with `run_command` |
 | `$ARGUMENTS` | `{ARGS}` — the text after the slash command |
-| Opus / Sonnet / Haiku | Gemini Pro / Gemini Pro / Gemini Flash |
-| `/help`, `/settings` skills | `/studio-help`, `/studio-settings` (the CLI has built-in `/help` and `/settings`) |
+| Opus / Sonnet / Haiku | Gemini 4 Carbon / Gemini 4 Neon / Gemini 4 Hydrogen (+ Orchestrator) via `pro` / `inherit` / `flash` |
+| `/help`, `/settings`, `/changelog` skills | `/studio-help`, `/studio-settings`, `/studio-changelog` (the CLI reserves `/help`, `/settings`, `/changelog`) |
 
 The full list of what changed, and what has no Antigravity equivalent, is in
 [`docs/ANTIGRAVITY-PORT.md`](docs/ANTIGRAVITY-PORT.md).
@@ -117,7 +137,7 @@ The full list of what changed, and what has no Antigravity equivalent, is in
 | **Agents** | 49 | Specialized subagents across design, programming, art, audio, narrative, QA, and production |
 | **Skills** | 78 | Slash commands for every workflow phase (`/prototype`, `/start`, `/design-system`, `/create-epics`, `/create-stories`, `/dev-story`, `/story-done`, …) |
 | **Hooks** | 12 wired | Validation on commits, pushes, asset changes, design-doc reads, writes and registries, session lifecycle, agent audit trail, and gap detection |
-| **Rules** | 14 | Path-scoped coding standards for gameplay, engine, AI, UI, network code, shaders, scenes, data and more |
+| **Rules** | 15 | 14 path-scoped (`trigger: glob`) rules + always-on coding/design/testing standards (`coding-standards.md`) |
 | **Templates** | 60+ | GDDs, UX specs, ADRs, sprint plans, HUD design, accessibility, and more |
 
 ### Studio Hierarchy
@@ -172,7 +192,7 @@ Tier 3 — Specialists
 
 **Production** `/milestone-review` `/retrospective` `/bug-report` `/bug-triage` `/reverse-document` `/playtest-report`
 
-**Release** `/release-checklist` `/launch-checklist` `/write-changelog` `/changelog` `/patch-notes` `/hotfix` `/day-one-patch`
+**Release** `/release-checklist` `/launch-checklist` `/write-changelog` `/studio-changelog` `/patch-notes` `/hotfix` `/day-one-patch`
 
 **Creative & Content** `/vertical-slice` `/onboard` `/localize`
 
@@ -187,22 +207,25 @@ commit without your instruction. See
 
 ## Known differences from upstream
 
-- **Hooks** run through an adapter (`.agents/hooks/ag-hook.py`), because
-  Antigravity's hook JSON differs from Claude Code's. Refusals (e.g. reading a huge
-  design doc whole, a bad commit) still block. Messages a hook had for the model
-  after a tool ran are delivered just before the next model call. There is no
-  pre-compaction, notification or subagent-stop event in Antigravity, so those
-  hooks are not wired.
+- **Hooks** run through a cross-platform Python adapter (`.agents/hooks/ag-hook.py`),
+  invoked directly from `.agents/hooks.json` (CWD `.agents/`) so macOS, Linux, and
+  Windows work without colliding with Windows' WSL `bash.exe`. Matchers cover both
+  Antigravity App/CLI (`read_file`, `write_file`, `edit_file`) and IDE (`view_file`,
+  `write_to_file`, `replace_file_content`, `multi_replace_file_content`) tools.
+  There is no pre-compaction, notification, or subagent-stop event in Antigravity,
+  so those hooks are not wired (Antigravity handles desktop notifications natively).
 - **Skill tool restrictions** (`allowed-tools`) and per-skill `model:` pins have no
   Antigravity equivalent and were dropped; Antigravity's own permission settings
-  decide what runs without asking.
-- **Per-subagent effort** does not exist in Antigravity; builds run at the
-  session's own thinking level.
-- `CHANGELOG.md` and `UPGRADING.md` are the **upstream** history, kept unchanged
-  for reference; they describe Claude Code.
-- The `studio-tests/` specs and the meta-scripts that lint skills against Claude
-  Code's format (`compat-inventory.sh`, `agent-check.sh`, `skill-lint.sh`) were
-  carried over as-is and may report the new frontmatter as unfamiliar.
+  and active session model decide what runs.
+- **Per-subagent effort** does not exist in `invoke_subagent`; adjust session
+  thinking depth before building with `/effort low|medium|high|xhigh` in CLI or
+  the thinking selector in the Antigravity App.
+- **`CHANGELOG.md`** starts with Gemini Antigravity Game Studios release notes
+  (v1.4.0+) and preserves the upstream Claude Code Game Studios history (v1.3.0
+  and earlier) for reference. `UPGRADING.md` is the upstream upgrade reference.
+- **Meta-scripts** (`skill-lint.sh`, `agent-check.sh`, `compat-inventory.sh`)
+  are updated for Antigravity's skill/agent/hooks formats. The `studio-tests/`
+  specs remain upstream behavioral reference fixtures.
 
 Found something that behaves differently on Gemini? Please open an issue.
 

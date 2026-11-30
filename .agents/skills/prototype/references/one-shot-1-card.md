@@ -201,32 +201,35 @@ because a question was skipped, left open or answered "you pick" is *(provisiona
 Show the whole brief, then these lines under it:
 
 ```text
-Effort: this session's · "build it at medium" is cheaper and quicker, with a thinner game
+Effort: this session's · type `/effort medium` (or choose thinking level in App) before Build it for a faster, thinner build
 Engine: web (<mark>) · Your goal: <goal> (<mark>)
-Model: <the model you run on> · the one-shot is tuned on Gemini Pro: /model switches before Build it
+Model: <the model you run on> · the one-shot is tuned for Gemini 4 Neon / Carbon (or Orchestrator): `/model` switches before Build it
 Guessed: <each field you filled, in a few words>
 Writes: design/game-brief.md, prototypes/<name>/
 ```
 
-- **Effort** is this session's: the session builds the game itself (the build file says how),
-  and high makes the deepest game. Before writing the line, run `printenv
-  AGENTS_EFFORT_LEVEL` in a shell (no output means it is unset). A value printed fixes this
-  session's effort and every agent's, and the line reads `Effort: set by AGENTS_EFFORT_LEVEL
-  outside Gemini Antigravity Game Studios (change it there for another)`.
+- **Effort** is this session's thinking level: the session builds the game itself (the build file
+  says how), and `high` (or `xhigh` / `Extra` on Gemini 4 Neon & Hydrogen) makes the deepest game.
+  In the Antigravity CLI, `/effort <low|medium|high|xhigh>` switches thinking level before Build
+  it (Orchestrator uses a fixed reasoning budget, so `/effort` does not apply to it); in the
+  Antigravity App, use the thinking level selector under the prompt box.
 - **No price or time.** The brief names no cost and no minutes, and nothing before Build it
   estimates them; asked, say it depends on the game's size and the effort.
-- **A lower effort only when the person names one** ("build it at medium"); xhigh too, and
-  never offer max. An answer that leaves it to you ("medium is fine if it's cheaper, you pick")
-  keeps this session's, and the reply says the trade in one line: "Keeping this session's effort: a lower one is cheaper and quicker, and makes thinner games." Their named pick goes on
-  the line as `Effort: <it> (on a builder)` and a builder runs the build at it; with no Agent
-  tool, or one with no `effort` input, the line says `Effort: this session's (type /effort <it>
-  before Build it)`.
+- **A lower effort only when the person names one** ("build it at medium"); `xhigh` (`Extra`) too,
+  and never offer `max` unless their active model supports it. An answer that leaves it to you
+  ("medium is fine if it's cheaper, you pick") keeps this session's, and the reply says the trade
+  in one line: "Keeping this session's effort: a lower one is cheaper and quicker, and makes
+  thinner games." Because `invoke_subagent` has no per-subagent `effort` input in Antigravity, a
+  named pick goes on the line as `Effort: this session's (type /effort <it> or switch thinking
+  level before Build it)`.
 - **Engine** is web: *you said* when `engine.name: Web` is set or they asked for the browser,
   otherwise *guessed*. An engine asked for with none set: `Engine: web now; <engine> after
   you've played it`, and `/setup-engine` is the handover's Next line.
 - **Your goal** is one of jam, learn, hobby, portfolio, sell, early_access, publisher, mobile or
   other: `project.goal` when it is set, otherwise from their words, otherwise hobby (*guessed*).
-- **Model** shows only off Gemini Pro (Gemini Pro, Gemini Flash or another vendor's).
+- **Model** shows only when running off the frontier tier (e.g. Gemini 4 Hydrogen, older Gemini 3.x
+  Flash, or another model — omit the line when already running Gemini 4 Neon, Gemini 4 Carbon, or
+  Orchestrator).
 - **Writes** names `design/game-brief.md` only when there is no brief yet; with one, it is
   `Writes: design/game-brief.md (its new sections), prototypes/<name>/`. Beside a brief for
   another game (section 1) it says which way: `Writes: design/game-brief.md (<old title>'s stays

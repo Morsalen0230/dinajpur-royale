@@ -120,7 +120,7 @@ used uses using via what when where which while who will with within without you
 """.split())
 
 ASKS_USER = re.compile(
-    r"AskUserQuestion"
+    r"AskUserQuestion|\bask_question\b"
     r"|\bask(?:ing)? (?:the )?user\b"
     r"|\bask(?:ing)? (?:the user |them )?(?:clarifying |architecture |design |follow-up )?questions?\b"
     r"|\bMay I (?:write|create|edit|save|update|proceed|delete)\b"
@@ -129,10 +129,10 @@ ASKS_USER = re.compile(
     r"|\bconfirm with the user\b",
     re.IGNORECASE)
 
-NO_TOOL = re.compile(r"AskUserQuestion`? is not\b|\bno (?:question tool|`?AskUserQuestion`?)\b|\bwithout (?:a question tool|`?AskUserQuestion`?)", re.I)
+NO_TOOL = re.compile(r"(?:AskUserQuestion|ask_question)`? is not\b|\bno (?:question tool|`?(?:AskUserQuestion|ask_question)`?)\b|\bwithout (?:a question tool|`?(?:AskUserQuestion|ask_question)`?)", re.I)
 
 CUE = re.compile(
-    r"\bspawn|\bsub-?agents?\b|`Agent`|\bAgent tool\b|\bsubagent_type\b"
+    r"\bspawn|\bsub-?agents?\b|`(?:Agent|invoke_subagent)`|\b(?:Agent|invoke_subagent) tool\b|\b(?:subagent_type|TypeName)\b"
     r"|\bdelegat|\bhand (?:it|this|them|each|the [\w-]+) (?:\w+ )?to\b|\bbrief\b",
     re.IGNORECASE)
 
@@ -263,7 +263,8 @@ for name, path in agents.items():
             if missing:
                 rec["notes"].append("memory-grants memory: is set, which turns on %s although tools does not list them" % ", ".join(missing))
         for sk in split_list(fm.get("skills", "")):
-            off = model_invocation_off(sk)
+            sk_name = sk[7:] if sk.startswith("skills/") else sk
+            off = model_invocation_off(sk_name)
             if off is None:
                 rec["notes"].append("preload-off skills: lists %s, which is not a skill in .agents/skills/" % sk)
             elif off:
@@ -302,7 +303,7 @@ def names_in(text):
     found = []
     for n in agents:
         if n in weak:
-            pat = r"(?:`%s`|\*\*%s\*\*|subagent_type:\s*%s\b)" % ((re.escape(n),) * 3)
+            pat = r"(?:`%s`|\*\*%s\*\*|(?:subagent_type|TypeName):\s*%s\b)" % ((re.escape(n),) * 3)
         else:
             pat = r"(?<![\w-])%s(?![\w-])" % re.escape(n)
         if re.search(pat, text):

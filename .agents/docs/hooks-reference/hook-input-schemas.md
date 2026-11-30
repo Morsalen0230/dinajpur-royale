@@ -110,10 +110,10 @@ the debug log only, so an advisory warning must be hook JSON on stdout.
 
 ## SubagentStart
 
-Fired when a subagent is spawned via the `invoke_subagent` tool (named `invoke_subagent` before
-Antigravity 2.1.63; `invoke_subagent` still works as an alias in permission rules and
-`tools:` frontmatter, but the hook payload's `tool_name` is now `invoke_subagent`). The
-agent's name is in `agent_type` — there is no `agent_name` field.
+Synthesized by `ag-hook.py` when `PreToolUse` fires for `invoke_subagent`
+(supporting both flat Antigravity App/CLI arguments with `TypeName` and array
+`Subagents` specs). The agent's name is passed in `agent_type` — there is no
+`agent_name` field.
 
 ```json
 {

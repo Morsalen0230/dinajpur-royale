@@ -68,29 +68,34 @@ See `docs/COLLABORATIVE-DESIGN-PRINCIPLE.md` for full protocol and examples.
 
 ## Running on Antigravity (Gemini)
 
-This studio was converted from a Claude Code template. Skills, agents and docs
-use Antigravity's names, but when an older name or convention turns up, read it
-through this table:
+This studio runs natively on Google Antigravity (App, CLI `agy`, and IDE) with
+the **Gemini 4** model family (**Gemini 4 Neon**, **Gemini 4 Carbon**,
+**Gemini 4 Hydrogen**, and **Orchestrator**). Skills, agents and docs use
+Antigravity's names; when an older or alternate surface convention turns up,
+read it through this table:
 
 | Text in a skill or doc | What to do in Antigravity |
 | ---- | ---- |
-| "the question tool", `ask_question`, "AskUserQuestion" | Call `ask_question` with 2–4 options. No such tool in this surface (e.g. `agy -p`)? List the options numbered and end your turn to wait |
-| "spawn `<agent>`", `invoke_subagent`, "Agent tool", `TypeName: <agent>` | Call `invoke_subagent` with `TypeName` set to the agent's `name` from `.agents/agents/<name>.md`, a complete `Prompt` (subagents never see this conversation) and a short `Role`. Several independent agents may go in one call |
+| "the question tool", `ask_question` | Call `ask_question` with 2–4 options. No such tool in this surface (e.g. `agy -p`)? List the options numbered and end your turn to wait |
+| "spawn `<agent>`", `invoke_subagent`, `TypeName: <agent>` | Call `invoke_subagent` with `TypeName` set to the agent's `name` from `.agents/agents/<name>.md`, a complete `Prompt` (subagents never see this conversation) and a short `Role`. Several independent agents may be launched in parallel |
 | "isolation: worktree", "in a worktree" | `invoke_subagent` with `Workspace: branch` |
 | "run the `<x>` skill", "skill activation" | Read `.agents/skills/<x>/SKILL.md` and follow it (or the user types `/<x>`) |
 | A **Run first** block at the top of a skill | Run that command with `run_command` from the project root before anything else; its output is the "resolved" block the skill refers to |
 | `{ARGS}` in a skill | The text the user typed after the slash command; if you started the skill yourself, take it from the user's request |
-| `view_file` "offset / limit" | `StartLine` / `EndLine` |
-| `write_to_file` / `replace_file_content` ("Write" / "Edit") | Ask "May I write this to [filepath]?" first, per the protocol above |
-| `run_command` ("Bash") | Bash syntax. On Windows the scripts in `.agents/scripts/` run under Git Bash: `bash .agents/scripts/<x>.sh` |
-| Model tiers "Gemini Pro" / "Gemini Flash" (were Opus / Sonnet / Haiku) | Pro for design and review work, Flash for quick lookups. Subagents set this in their `model:` field |
-| "effort" or `AGENTS_EFFORT_LEVEL` | Antigravity has no per-subagent effort input, so build in this session at its own thinking level |
-| "hooks", "the hook refused" | `.agents/hooks.json` runs the checks in `.agents/hooks/` through `ag-hook.sh`. A refusal arrives as a denied tool call with a reason: follow the reason, never work around it. Hook notes may also arrive as system messages before your next turn |
-| `/clear`, "compaction" | Starting a new conversation. Re-read `production/session-state/active.md` first |
+| `read_file` / `view_file` ("offset / limit") | `StartLine` / `EndLine` (use `read_file` in Antigravity App/CLI or `view_file` in Antigravity IDE) |
+| `write_file` / `edit_file` (`write_to_file` / `replace_file_content`) | Ask "May I write this to [filepath]?" first, per the protocol above |
+| `run_command` ("Bash") | Shell command. On Windows the scripts in `.agents/scripts/` run under Git Bash: `bash .agents/scripts/<x>.sh` |
+| Model tiers (`pro` / `flash` / `inherit`) | `pro` targets frontier reasoning (Gemini 4 Carbon / Gemini 4 Neon); `flash` targets fast execution (Gemini 4 Hydrogen / Flash); `inherit` uses your session model (Neon, Carbon, Hydrogen, or Orchestrator). See `.agents/docs/model-tiers.md` |
+| Thinking / effort level (`/effort`) | Adjust session reasoning depth with `/effort low|medium|high|xhigh` in CLI (`--effort`), or the thinking selector in the App (`Extra` = `xhigh` on Gemini 4 Neon / Hydrogen; fixed on Orchestrator). `invoke_subagent` has no per-call effort input, so builds run at the session's active thinking level |
+| "hooks", "the hook refused" | `.agents/hooks.json` runs the checks in `.agents/hooks/` via `hooks/ag-hook.py`. A refusal arrives as a denied tool call with a reason: follow the reason, never work around it. Hook notes may also arrive as system messages before your next turn |
+| `/clear`, "compaction" | Starting a new conversation or compacting (`/compact`). Re-read `production/session-state/active.md` first |
 
 ## Coding Standards
 
-@[.agents/docs/coding-standards.md](.agents/docs/coding-standards.md)
+Always-on rule loaded automatically via `.agents/rules/coding-standards.md`
+(source: `.agents/docs/coding-standards.md`). Keeping it as a separate
+`always_on` rule ensures `AGENTS.md` stays under Antigravity's 24 KB per-file
+rule limit even when an engine `VERSION.md` reference is imported above.
 
 ## Context Management
 

@@ -2,9 +2,9 @@
 
 75 slash commands organized by phase. Type `/` in Antigravity to access any of them.
 
-> **Renamed in 1.3.0:** `/studio-help` is now `/next-step`, `/studio-settings` is now
-> `/project-settings` and `/changelog` is now `/write-changelog`, because other
-> AI tools keep those three names for commands of their own. The old names still
+> **Renamed in 1.3.0 / 1.4.0:** `/studio-help` is now `/next-step`, `/studio-settings` is now
+> `/project-settings` and `/studio-changelog` is now `/write-changelog`, because Antigravity CLI
+> reserves `/help`, `/settings`, and `/changelog` for built-in commands. The studio aliases still
 > work: each prints one line naming the new name, then runs it.
 
 ## Onboarding & Navigation

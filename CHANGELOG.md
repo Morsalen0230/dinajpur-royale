@@ -1,10 +1,102 @@
 # Changelog
 
-What's new in Claude Code Game Studios, written for the people using it.
+What's new in **Gemini Antigravity Game Studios**, written for the people using it.
+Releases from **1.4.0** onward track Google Antigravity and Gemini 4 improvements;
+**1.3.0** and earlier are preserved from upstream Claude Code Game Studios for reference.
 
-See [UPGRADING.md](UPGRADING.md) for step-by-step upgrade instructions, and
-[docs/migration-guide-v1.1.md](docs/migration-guide-v1.1.md) if you have an
-existing project on the older config files.
+See [UPGRADING.md](UPGRADING.md) for upstream upgrade notes, and
+[docs/ANTIGRAVITY-PORT.md](docs/ANTIGRAVITY-PORT.md) for Google Antigravity porting details.
+
+---
+
+## [1.4.0] — 2026-11-30
+
+**Full Google Antigravity (App, CLI `agy`, and IDE) and Gemini 4 model family
+(`Gemini 4 Carbon`, `Gemini 4 Neon`, `Gemini 4 Hydrogen`, and `Orchestrator`)
+compatibility, plus critical fixes to hooks execution, Windows compatibility,
+`AGENTS.md` rule size limits, CLI command collisions, and static lint scripts.**
+
+### Added
+
+- **Gemini 4 & Orchestrator model architecture** (`.agents/docs/model-tiers.md`,
+  `AGENTS.md`, `README.md`):
+  - Full guidance for **Gemini 4 Carbon** (`gemini-4-carbon`), **Gemini 4 Neon**
+    (`gemini-4-neon`, up to 512K context, `Low`/`Medium`/`High`/`Extra` (`xhigh`)),
+    **Gemini 4 Hydrogen** (`gemini-4-hydrogen`, available on all plans including
+    Free & Plus), and **Orchestrator** (`Orchestrator (Neon)` / `Orchestrator (Carbon)`).
+  - Updated thinking/effort guidance across `AGENTS.md` and `/prototype`
+    (`one-shot-1-card.md`, `one-shot-2-build.md`, `one-shot-3-handover.md`) to
+    use Antigravity's real `/effort low|medium|high|xhigh` CLI command and App
+    thinking level selector instead of the non-existent `AGENTS_EFFORT_LEVEL` env var.
+- **Native Antigravity multi-agent documentation** (`.agents/docs/agent-teams.md`,
+  `.agents/docs/coordination-rules.md`): documents `/swarm`, `/boost`, `/teamwork`,
+  and `run_workflow` in place of the removed experimental Claude agent-teams env var.
+- **Always-on `.agents/rules/coding-standards.md` rule**: splits
+  `.agents/docs/coding-standards.md` into its own `trigger: always_on` rule so
+  `AGENTS.md` stays safely below Antigravity's 24,000-byte per-file rule truncation
+  limit even when Unity (`7.9 KB`) or Unreal (`7.1 KB`) `VERSION.md` is imported.
+- **`$schema` in `.agents/settings.json`**: adds
+  `https://antigravity.google/schemas/v1/settings.json` for editor validation and
+  autocomplete.
+
+### Changed
+
+- **Refined subagent `model:` tiering for Gemini 4** (`.agents/agents/*.md`):
+  - Tier-1 Directors (`creative-director`, `technical-director`, `producer`) and
+    `lead-programmer` keep `model: pro` to guarantee frontier reasoning on high-stakes
+    verdicts and architecture even from a Gemini 4 Hydrogen session.
+  - The 15 specialist agents that were previously pinned to `model: pro` as a
+    mechanical Claude `sonnet` conversion (`prototyper`, `devops-engineer`,
+    `community-manager`, and all 12 Godot/Unity/Unreal sub-specialists) now use
+    `model: inherit` (45 of 49 agents total) so they automatically respect your
+    active Gemini 4 Neon, Carbon, Hydrogen, or Orchestrator session.
+- **Renamed `/changelog` alias skill to `/studio-changelog`**
+  (`.agents/skills/studio-changelog/SKILL.md`), matching `/studio-help` and
+  `/studio-settings` so zero studio skills collide with Antigravity CLI built-in
+  slash commands.
+- **Retargeted meta-scripts for Antigravity**:
+  - `.agents/scripts/skill-lint.sh`: checks Antigravity's required frontmatter
+    (`name`, `description`) and reads body `**Invocation:**` hints instead of
+    flagging all 78 skills for missing Claude Code frontmatter fields.
+  - `.agents/scripts/agent-check.sh`: recognizes `skills/<name>` preloads,
+    `ask_question`, `invoke_subagent`, and `TypeName`.
+  - `.agents/scripts/compat-inventory.sh`: reads `.agents/hooks.json` in addition
+    to `.agents/settings.json` and inventories Antigravity constructs
+    (`ask_question`, `invoke_subagent`, `TypeName`, `{ARGS}`, `trigger:`, `@[label](path)`).
+- Bumped framework version to `1.4.0` in `project.yaml` and `.agents/hooks/update-check.sh`.
+
+### Fixed
+
+- **Fixed `.agents/hooks.json` working directory bug (exit 127 on all platforms)**:
+  Antigravity executes hook commands with CWD set to `.agents/` (the folder
+  containing `hooks.json`), so the previous `bash .agents/hooks/ag-hook.sh` path
+  failed with `No such file or directory` on every hook invocation. Commands now
+  run `python3 hooks/ag-hook.py ... || python hooks/ag-hook.py ...` relative to `.agents/`.
+- **Fixed Windows WSL `bash.exe` hook collision**: running `bash` via Windows
+  `cmd /c` resolved to `C:\Windows\System32\bash.exe` (WSL) instead of Git Bash,
+  failing hooks on Windows machines with WSL present. Invoking `ag-hook.py`
+  directly via Python and resolving Git Bash cleanly in `find_bash()` (checking
+  `AGENTS_GIT_BASH_PATH`, Program Files, `LOCALAPPDATA`, Scoop, and `shutil.which("git")`,
+  while explicitly skipping `System32\bash.exe`) fixes Windows hooks completely.
+- **Fixed missing Antigravity App / CLI tool hooks in `.agents/hooks.json` and
+  `ag-hook.py`**: matchers and payload translation now handle both Antigravity
+  App/CLI tools (`read_file`, `write_file`, `edit_file` with `Path`/`Content`/`Target`/`Replacement`/`ByteOffset`)
+  and Antigravity IDE tools (`view_file`, `write_to_file`, `replace_file_content`,
+  `multi_replace_file_content`), and pass `tool_name="PowerShell"` for `run_command`
+  on Windows so backslash pathspecs validate properly in `validate-commit.sh`.
+- **Fixed `invoke_subagent` audit logging in `ag-hook.py`**: supports both flat
+  Antigravity App/CLI arguments (`TypeName`) and array `Subagents[]` specs so
+  `log-agent.sh` and `log-agent-stop.sh` record the real agent name instead of `"unknown"`.
+- **Fixed `Stop` hook output contract in `ag-hook.py` and `ag-hook.sh`**: emits
+  the required `{"decision": "allow"}` JSON object instead of `{}` and forwards
+  `continuationActive` as `stop_hook_active`.
+- **Fixed invalid `agentMode` in `.agents/settings.json`**: changed `"default"` to
+  `""` per the Antigravity CLI settings specification.
+- **Fixed leftover upstream references**: cleaned mechanical port artifacts in
+  `model-tiers.md`, `coordination-rules.md`, `rules-reference.md`,
+  `hooks-reference.md`, `hook-input-schemas.md`, `config-resolution.md`,
+  `setup-requirements.md`, `studio-help/SKILL.md`, `studio-settings/SKILL.md`,
+  `skill-test/SKILL.md`, `yaml-helper.sh`, `migrate-v1-config.sh`, and `SECURITY.md`.
 
 ---
 
