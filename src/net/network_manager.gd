@@ -12,7 +12,8 @@ signal peer_left(peer_id: int, new_host_id: int)
 signal packet_received(from_id: int, event_name: String, data: Dictionary)
 
 const CONFIG_PATH: String = "user://net_config.cfg"
-const DEFAULT_RELAY_URL: String = "ws://127.0.0.1:8765"
+const DEFAULT_RELAY_URL: String = "wss://dinajpur-royale-relay.onrender.com"
+const HEALTH_WAKE_URL: String = "https://dinajpur-royale-relay.onrender.com/health"
 
 var relay_url: String = DEFAULT_RELAY_URL
 var player_name: String = "Player_%d" % (Time.get_ticks_msec() % 900 + 100)
@@ -33,6 +34,16 @@ var _connect_timeout: float = 0.0
 
 func _ready() -> void:
 	_load_saved_config()
+	_wake_render_server()
+
+
+func _wake_render_server() -> void:
+	var http: HTTPRequest = HTTPRequest.new()
+	add_child(http)
+	http.request_completed.connect(func(_r: int, _c: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+		http.queue_free()
+	)
+	http.request(HEALTH_WAKE_URL)
 
 
 func is_host() -> bool:
@@ -69,7 +80,11 @@ func _load_saved_config() -> void:
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(CONFIG_PATH) == OK:
 		player_name = String(cfg.get_value("net", "player_name", player_name))
-		relay_url = String(cfg.get_value("net", "relay_url", DEFAULT_RELAY_URL))
+		var saved_url: String = String(cfg.get_value("net", "relay_url", DEFAULT_RELAY_URL))
+		if "127.0.0.1" in saved_url or "localhost" in saved_url or saved_url == "":
+			relay_url = DEFAULT_RELAY_URL
+		else:
+			relay_url = saved_url
 
 
 func create_custom_room(custom_name: String, server_url: String) -> void:
@@ -168,7 +183,7 @@ func _connect_and_send(handshake_payload: Dictionary) -> void:
 		connection_error.emit("সার্ভারে কানেক্ট করা যায়নি (%s)" % relay_url)
 		return
 	_connecting = true
-	_connect_timeout = 14.0 # Render Free tier cold-start friendly timeout
+	_connect_timeout = 55.0 # Render Free tier cold-start friendly timeout
 	_pending_handshake = handshake_payload
 
 

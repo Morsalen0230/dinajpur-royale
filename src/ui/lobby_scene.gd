@@ -20,7 +20,6 @@ var _touch_toggle_btn: Button
 
 # Online Room UI widgets
 var _name_input: LineEdit
-var _url_input: LineEdit
 var _code_input: LineEdit
 var _room_status_lbl: Label
 var _copy_code_btn: Button
@@ -276,23 +275,21 @@ func _build_lobby_ui() -> void:
 	rvbox.add_child(net_hdr)
 
 	var cfg_row: HBoxContainer = HBoxContainer.new()
-	cfg_row.add_theme_constant_override("separation", 6)
+	cfg_row.add_theme_constant_override("separation", 8)
 	rvbox.add_child(cfg_row)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.text = "প্লেয়ার নাম:"
+	name_lbl.add_theme_font_size_override("font_size", 13)
+	cfg_row.add_child(name_lbl)
 
 	_name_input = LineEdit.new()
 	_name_input.text = NetworkManager.player_name
-	_name_input.placeholder_text = "আপনার নাম"
-	_name_input.custom_minimum_size = Vector2(132, 30)
-	_name_input.add_theme_font_size_override("font_size", 12)
+	_name_input.placeholder_text = "আপনার নাম লিখুন"
+	_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_input.custom_minimum_size = Vector2(180, 30)
+	_name_input.add_theme_font_size_override("font_size", 13)
 	cfg_row.add_child(_name_input)
-
-	_url_input = LineEdit.new()
-	_url_input.text = NetworkManager.relay_url
-	_url_input.placeholder_text = "wss://your-relay.onrender.com বা ws://127.0.0.1:8765"
-	_url_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_url_input.custom_minimum_size = Vector2(180, 30)
-	_url_input.add_theme_font_size_override("font_size", 12)
-	cfg_row.add_child(_url_input)
 
 	var create_row: HBoxContainer = HBoxContainer.new()
 	create_row.add_theme_constant_override("separation", 6)
@@ -302,8 +299,8 @@ func _build_lobby_ui() -> void:
 	create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create_btn.add_theme_font_size_override("font_size", 12)
 	create_btn.pressed.connect(func() -> void:
-		_room_status_lbl.text = "⏳ রুম তৈরি হচ্ছে..."
-		NetworkManager.create_custom_room(_name_input.text, _url_input.text)
+		_room_status_lbl.text = "⏳ অনলাইন সার্ভারে রুম তৈরি হচ্ছে..."
+		NetworkManager.create_custom_room(_name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	create_row.add_child(create_btn)
 
@@ -311,8 +308,8 @@ func _build_lobby_ui() -> void:
 	quick_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quick_btn.add_theme_font_size_override("font_size", 12)
 	quick_btn.pressed.connect(func() -> void:
-		_room_status_lbl.text = "⏳ অনলাইন রুম খোঁজা হচ্ছে..."
-		NetworkManager.quick_match_online(_name_input.text, _url_input.text)
+		_room_status_lbl.text = "⏳ অনলাইন ম্যাচ খোঁজা হচ্ছে..."
+		NetworkManager.quick_match_online(_name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	create_row.add_child(quick_btn)
 
@@ -321,7 +318,7 @@ func _build_lobby_ui() -> void:
 	rvbox.add_child(join_row)
 
 	_code_input = LineEdit.new()
-	_code_input.placeholder_text = "Room Code (DINA-1234)"
+	_code_input.placeholder_text = "Room Code (যেমন: DINA-1234)"
 	_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code_input.custom_minimum_size = Vector2(140, 30)
 	_code_input.add_theme_font_size_override("font_size", 13)
@@ -331,7 +328,7 @@ func _build_lobby_ui() -> void:
 	join_btn.add_theme_font_size_override("font_size", 12)
 	join_btn.pressed.connect(func() -> void:
 		_room_status_lbl.text = "⏳ রুমে জয়েন করা হচ্ছে..."
-		NetworkManager.join_custom_room(_code_input.text, _name_input.text, _url_input.text)
+		NetworkManager.join_custom_room(_code_input.text, _name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	join_row.add_child(join_btn)
 
@@ -481,7 +478,7 @@ func _update_touch_btn_text() -> void:
 
 
 func _on_start_match() -> void:
-	NetworkManager.save_config(_name_input.text, _url_input.text)
+	NetworkManager.save_config(_name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	if NetworkManager.in_room:
 		if NetworkManager.is_host():
 			NetworkManager.request_start_online_match()
