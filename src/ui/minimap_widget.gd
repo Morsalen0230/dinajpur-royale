@@ -92,7 +92,7 @@ func _draw() -> void:
 		var tr: float = (safe_zone_ref.target_radius / GameState.map_size) * grass_rect.size.x
 		draw_arc(tc, tr, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.55), 1.2)
 
-	# Nearby Bots radar dots (within 85m or full map debug)
+	# Nearby Bots & Online Rival Players radar dots (within 95m)
 	if player_ref != null and is_instance_valid(player_ref):
 		for bnode: Node in get_tree().get_nodes_in_group("bots"):
 			if bnode is Node3D and is_instance_valid(bnode) and bool(bnode.get("is_alive")):
@@ -100,6 +100,12 @@ func _draw() -> void:
 				if player_ref.global_position.distance_to(bp) <= 85.0:
 					var bpt: Vector2 = _world_to_map(Vector2(bp.x, bp.z), grass_rect, half_map)
 					draw_circle(bpt, 3.2, Color(1.0, 0.25, 0.22))
+
+		for rnode: Node in get_tree().get_nodes_in_group("remote_players"):
+			if rnode is Node3D and is_instance_valid(rnode) and bool(rnode.get("is_alive")):
+				var rp: Vector3 = (rnode as Node3D).global_position
+				var rpt: Vector2 = _world_to_map(Vector2(rp.x, rp.z), grass_rect, half_map)
+				draw_circle(rpt, 4.4, Color(0.25, 0.95, 1.0))
 
 		# Player directional arrow
 		var pp: Vector3 = player_ref.global_position

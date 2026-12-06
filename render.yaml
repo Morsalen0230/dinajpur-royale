@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: dinajpur-royale-relay
+    runtime: node
+    rootDir: tools/relay-server
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health

@@ -11,6 +11,7 @@ enum LootType {
 }
 
 @export var loot_type: int = LootType.MEDKIT
+var crate_id: int = -1
 var collected: bool = false
 var _visual_root: Node3D
 var _spin_time: float = 0.0
@@ -132,11 +133,19 @@ func _get_loot_label() -> String:
 func _on_body_entered(body: Node3D) -> void:
 	if collected:
 		return
-	if body != null and body.has_method("collect_loot"):
+	if body != null and body.is_in_group("player") and body.has_method("collect_loot"):
 		var picked: bool = bool(body.call("collect_loot", loot_type))
 		if picked:
-			collected = true
-			set_process(false)
-			visible = false
-			set_deferred("monitoring", false)
-			queue_free()
+			if crate_id >= 0 and NetworkManager.is_online_mode:
+				NetworkManager.send_event("loot_taken", {"cid": crate_id})
+			consume_crate()
+
+
+func consume_crate() -> void:
+	if collected:
+		return
+	collected = true
+	set_process(false)
+	visible = false
+	set_deferred("monitoring", false)
+	queue_free()

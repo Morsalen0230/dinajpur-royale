@@ -12,6 +12,7 @@ signal skill_updated(cooldown_left: float, active_left: float)
 signal kill_scored(victim_name: String, weapon_name: String)
 signal player_eliminated(killer_name: String)
 signal parachute_landed()
+signal net_action_triggered(action_name: String, extra: Dictionary)
 
 const BASE_SPEED: float = 5.4
 const SPRINT_SPEED: float = 8.0
@@ -43,6 +44,7 @@ var is_scoped: bool = false
 var is_crouching: bool = false
 var _was_on_floor: bool = false
 var _last_air_vy: float = 0.0
+var last_input_dir: Vector2 = Vector2.ZERO
 
 # Active Character Skill state
 var character_id: String = "rocky"
@@ -141,6 +143,7 @@ func _physics_process(delta: float) -> void:
 	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if mobile_move_vec.length_squared() > 0.01:
 		input_dir = mobile_move_vec
+	last_input_dir = input_dir
 
 	var world_dir: Vector3 = (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y))
 	if world_dir.length_squared() > 1.0:
@@ -155,6 +158,7 @@ func _physics_process(delta: float) -> void:
 			is_skydiving = false
 			rig.set_parachute_visible(false)
 			rig.trigger_hard_landing()
+			net_action_triggered.emit("land", {})
 			_was_on_floor = true
 			parachute_landed.emit()
 		rig.update_animation(delta, Vector2(velocity.x, velocity.z).length(), false, false, is_skydiving, false, is_gun_equipped, input_dir)
@@ -167,6 +171,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if not _was_on_floor and _last_air_vy < -10.5:
 			rig.trigger_hard_landing()
+			net_action_triggered.emit("land", {})
 		_was_on_floor = true
 		_last_air_vy = 0.0
 		if Input.is_action_just_pressed("jump"):
@@ -338,6 +343,7 @@ func start_reload() -> void:
 	is_scoped = false
 	reload_timer = float(wspec["reload_time"])
 	rig.trigger_reload_animation(reload_timer)
+	net_action_triggered.emit("reload", {"dur": reload_timer})
 	weapon_updated.emit()
 
 
@@ -423,6 +429,8 @@ func try_fire_weapon() -> void:
 					stats_updated.emit()
 
 		BulletTracer.spawn(get_parent(), muzzle_pos, end_pt, wspec["color"] as Color)
+		if _p == 0:
+			net_action_triggered.emit("fire", {"ex": end_pt.x, "ey": end_pt.y, "ez": end_pt.z})
 
 	if clip_ammo[active_slot] <= 0:
 		start_reload()
@@ -440,8 +448,8 @@ func _update_aim_target_check() -> void:
 	# Direct ray check + subtle 2.4 degree cone Free Fire mobile aim-assist
 	var best_dot: float = 0.9988
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	for node: Node in get_tree().get_nodes_in_group("bots"):
-		if not (node is Node3D) or not is_instance_valid(node):
+	for node: Node in get_tree().get_nodes_in_group("combatants"):
+		if node == self or not (node is Node3D) or not is_instance_valid(node):
 			continue
 		if not bool(node.get("is_alive")):
 			continue
@@ -531,6 +539,31 @@ func take_bullet_damage(amount: int, attacker: Node, _headshot: bool = false) ->
 	return false
 
 
+func apply_network_damage(raw_dmg: int, killer_id: int, killer_name: String, weapon_name: String) -> void:
+	if not is_alive or is_skydiving:
+		return
+	var dmg: int = raw_dmg
+	if skill_active_left > 0.0 and character_id == "kabir":
+		dmg = maxi(1, int(roundf(float(dmg) * 0.35)))
+	if armor > 0:
+		var absorbed: int = mini(armor, int(float(dmg) * 0.5))
+		armor -= absorbed
+		dmg -= absorbed
+	hp = maxi(0, hp - dmg)
+	stats_updated.emit()
+	if hp <= 0:
+		is_alive = false
+		rig.play_death_animation()
+		NetworkManager.send_event("player_died", {
+			"vid": NetworkManager.my_peer_id,
+			"vname": display_name,
+			"kid": killer_id,
+			"kname": killer_name,
+			"wep": weapon_name
+		})
+		player_eliminated.emit(killer_name)
+
+
 func take_zone_damage(amount: int) -> void:
 	if not is_alive or is_skydiving:
 		return
@@ -539,6 +572,14 @@ func take_zone_damage(amount: int) -> void:
 	if hp <= 0:
 		is_alive = false
 		rig.play_death_animation()
+		if NetworkManager.is_online_mode:
+			NetworkManager.send_event("player_died", {
+				"vid": NetworkManager.my_peer_id,
+				"vname": display_name,
+				"kid": 0,
+				"kname": "Blue Safe Zone",
+				"wep": "Blue Zone"
+			})
 		player_eliminated.emit("Blue Safe Zone")
 
 

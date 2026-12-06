@@ -418,8 +418,12 @@ func _build_poi_sky_markers() -> void:
 
 func _spawn_map_loot() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
+	if NetworkManager.is_online_mode:
+		rng.seed = NetworkManager.match_seed
+	else:
+		rng.randomize()
 
+	var next_cid: int = 0
 	for poi: Dictionary in GameState.dinajpur_pois:
 		var base: Vector3 = poi["pos"] as Vector3
 		var count: int = 6 if String(poi["tier"]) == "HIGH LOOT" else 4
@@ -428,9 +432,20 @@ func _spawn_map_loot() -> void:
 			var dist: float = rng.randf_range(9.5, 19.5)
 			var lpos: Vector3 = find_dry_land_pos(base.x + cos(angle) * dist, base.z + sin(angle) * dist, 0.05)
 			var crate: LootCrate = LootCrate.new()
+			crate.crate_id = next_cid
+			next_cid += 1
 			crate.loot_type = rng.randi_range(0, 4)
 			crate.position = lpos
 			loot_container.add_child(crate)
+
+
+func remove_loot_crate_by_id(cid: int) -> void:
+	if loot_container == null:
+		return
+	for c: Node in loot_container.get_children():
+		if c is LootCrate and (c as LootCrate).crate_id == cid:
+			(c as LootCrate).consume_crate()
+			return
 
 
 func _get_mat(key: String, color: Color, roughness: float = 0.85) -> StandardMaterial3D:

@@ -14,6 +14,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameState="*res://src/core/game_state.gd"
+NetworkManager="*res://src/net/network_manager.gd"
 
 [display]
 

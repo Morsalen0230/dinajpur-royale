@@ -10,6 +10,8 @@ signal bot_eliminated(victim_name: String, killer_name: String)
 const MOVE_SPEED: float = 4.6
 const GRAVITY: float = 17.5
 
+var bot_id: int = -1
+var is_remote_puppet: bool = false
 var display_name: String = "Bot_Dinajpur"
 var is_alive: bool = true
 var max_hp: int = 150
@@ -26,14 +28,20 @@ var _think_timer: float = 0.0
 var _shoot_cooldown: float = 0.8
 var _strafe_dir: float = 1.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _net_target_pos: Vector3 = Vector3.ZERO
+var _net_target_yaw: float = 0.0
+var _net_spd: float = 0.0
 
 
-func setup_bot(bot_name: String, char_id: String, spawn_pos: Vector3, zone: SafeZone) -> void:
+func setup_bot(bot_name: String, char_id: String, spawn_pos: Vector3, zone: SafeZone, b_id: int = -1, puppet: bool = false) -> void:
 	_rng.randomize()
+	bot_id = b_id
+	is_remote_puppet = puppet
 	display_name = bot_name
 	character_id = char_id
 	safe_zone_ref = zone
 	position = spawn_pos
+	_net_target_pos = spawn_pos
 	_roam_goal = spawn_pos
 
 
@@ -73,6 +81,12 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_alive:
+		return
+
+	if is_remote_puppet:
+		global_position = global_position.lerp(_net_target_pos, minf(1.0, delta * 12.0))
+		rotation.y = lerp_angle(rotation.y, _net_target_yaw, minf(1.0, delta * 12.0))
+		rig.update_animation(delta, _net_spd, true, false, false, false)
 		return
 
 	if not is_on_floor():
@@ -190,11 +204,52 @@ func _fire_at_target(target: Node3D) -> void:
 		if col != null and col.has_method("take_bullet_damage"):
 			col.call("take_bullet_damage", _rng.randi_range(9, 15), self, false)
 	BulletTracer.spawn(get_parent(), muzzle, end_pt, Color(1.0, 0.45, 0.25))
+	if NetworkManager.is_online_mode and NetworkManager.is_host() and bot_id >= 0:
+		NetworkManager.send_event("bot_fire", {
+			"bid": bot_id,
+			"ex": end_pt.x,
+			"ey": end_pt.y,
+			"ez": end_pt.z
+		})
+
+
+func apply_puppet_sync(px: float, py: float, pz: float, pyaw: float, pspd: float, php: int) -> void:
+	_net_target_pos = Vector3(px, py, pz)
+	_net_target_yaw = pyaw
+	_net_spd = pspd
+	hp = php
+	if _hp_label != null:
+		_hp_label.text = "%s [%d HP]" % [display_name, hp]
+
+
+func play_puppet_fire(end_pt: Vector3) -> void:
+	if rig == null or not is_alive:
+		return
+	rig.trigger_fire_recoil()
+	BulletTracer.spawn(get_parent(), rig.get_muzzle_global_pos(), end_pt, Color(1.0, 0.45, 0.25))
 
 
 func take_bullet_damage(amount: int, attacker: Node, is_headshot: bool = false) -> bool:
 	if not is_alive:
 		return false
+
+	if is_remote_puppet and NetworkManager.is_online_mode:
+		var wname: String = "AK-Dinajpur"
+		if attacker != null and attacker.has_method("get_current_weapon_spec"):
+			wname = String((attacker.call("get_current_weapon_spec") as Dictionary).get("name", wname))
+		NetworkManager.send_event("bot_hit", {
+			"bid": bot_id,
+			"dmg": amount,
+			"hs": is_headshot,
+			"kid": NetworkManager.my_peer_id,
+			"kname": NetworkManager.player_name,
+			"wep": wname
+		}, NetworkManager.host_peer_id)
+		hp = maxi(1, hp - amount)
+		if _hp_label != null:
+			_hp_label.text = "%s [%d HP]%s" % [display_name, hp, " HEADSHOT!" if is_headshot else ""]
+		return false
+
 	hp = maxi(0, hp - amount)
 	if _hp_label != null:
 		_hp_label.text = "%s [%d HP]%s" % [display_name, hp, " HEADSHOT!" if is_headshot else ""]
@@ -202,28 +257,56 @@ func take_bullet_damage(amount: int, attacker: Node, is_headshot: bool = false) 
 		_target_combatant = attacker as Node3D
 	if hp <= 0:
 		var kname: String = "Survivor"
+		var kid: int = 0
+		var wep: String = "Rifle"
 		if attacker != null and is_instance_valid(attacker):
 			kname = String(attacker.get("display_name"))
-		_die(kname)
+			if attacker.is_in_group("player"):
+				kname = NetworkManager.player_name if NetworkManager.is_online_mode else "YOU"
+				kid = NetworkManager.my_peer_id
+				if attacker.has_method("get_current_weapon_spec"):
+					wep = String((attacker.call("get_current_weapon_spec") as Dictionary).get("name", wep))
+		_die(kname, kid, wep)
 		return true
 	return false
 
 
 func take_zone_damage(amount: int) -> void:
-	if not is_alive:
+	if not is_alive or is_remote_puppet:
 		return
 	hp = maxi(0, hp - amount * 2)
 	if hp <= 0:
-		_die("Blue Zone")
+		_die("Blue Zone", 0, "Blue Zone")
 
 
-func _die(killer_name: String) -> void:
+func apply_host_bot_hit(dmg: int, hs: bool, killer_id: int, killer_name: String, wep: String) -> void:
+	if not is_alive:
+		return
+	hp = maxi(0, hp - dmg)
+	if _hp_label != null:
+		_hp_label.text = "%s [%d HP]%s" % [display_name, hp, " HEADSHOT!" if hs else ""]
+	if hp <= 0:
+		_die(killer_name, killer_id, wep)
+
+
+func _die(killer_name: String, killer_id: int = 0, wep: String = "Rifle") -> void:
+	if not is_alive:
+		return
 	is_alive = false
 	set_physics_process(false)
 	collision_layer = 0
 	collision_mask = 0
 	if _hp_label != null:
 		_hp_label.visible = false
+
+	if NetworkManager.is_online_mode and NetworkManager.is_host() and bot_id >= 0:
+		NetworkManager.send_event("bot_died", {
+			"bid": bot_id,
+			"bname": display_name,
+			"kid": killer_id,
+			"kname": killer_name,
+			"wep": wep
+		})
 
 	var drop: LootCrate = LootCrate.new()
 	drop.loot_type = _rng.randi_range(0, 4)

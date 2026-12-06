@@ -11,6 +11,11 @@ var _sun: DirectionalLight3D
 var _world_env: WorldEnvironment
 var _match_ended: bool = false
 var _initial_total_players: int = 16
+var _remote_players: Dictionary = {} # peer_id (int) -> RemotePlayer
+var _bots_by_id: Dictionary = {}     # bot_id (int) -> BotEnemy
+var _net_state_accum: float = 0.0
+var _host_bots_accum: float = 0.0
+var _host_zone_accum: float = 0.0
 
 # HUD elements
 var _minimap: MinimapWidget
@@ -50,11 +55,16 @@ func _ready() -> void:
 	add_child(safe_zone)
 
 	player = PlayerController.new()
+	if NetworkManager.is_online_mode:
+		player.display_name = NetworkManager.player_name
 	add_child(player)
 
 	var drop_poi: Dictionary = GameState.get_poi_by_id(GameState.selected_drop_poi_id)
-	player.start_skydive_at(drop_poi["pos"] as Vector3)
+	var drop_offset_x: float = float((NetworkManager.my_peer_id % 5) - 2) * 3.8 if NetworkManager.is_online_mode else 0.0
+	player.start_skydive_at((drop_poi["pos"] as Vector3) + Vector3(drop_offset_x, 0.0, 0.0))
 
+	if NetworkManager.is_online_mode:
+		_spawn_online_friends()
 	_spawn_dinajpur_bots()
 	_build_battle_hud()
 	_connect_signals()
@@ -86,6 +96,9 @@ func _process(delta: float) -> void:
 
 	if Input.is_action_just_pressed("toggle_map"):
 		_toggle_full_map()
+
+	if NetworkManager.is_online_mode:
+		_process_network_sync(delta)
 
 
 func _setup_lighting_and_sky() -> void:
@@ -125,6 +138,23 @@ func _setup_lighting_and_sky() -> void:
 	add_child(_sun)
 
 
+func _spawn_online_friends() -> void:
+	for p_var: Variant in NetworkManager.room_players:
+		if not (p_var is Dictionary):
+			continue
+		var pd: Dictionary = p_var as Dictionary
+		var pid: int = int(pd.get("id", 0))
+		if pid <= 0 or pid == NetworkManager.my_peer_id:
+			continue
+		var p_poi_id: String = String(pd.get("drop_poi", "kantajew"))
+		var p_poi_pos: Vector3 = GameState.get_poi_by_id(p_poi_id)["pos"] as Vector3
+		var start_p: Vector3 = p_poi_pos + Vector3(float((pid % 5) - 2) * 3.8, 44.0, 16.0)
+		var rp: RemotePlayer = RemotePlayer.new()
+		rp.setup_remote(pid, String(pd.get("name", "Friend_%d" % pid)), String(pd.get("char_id", "rocky")), start_p)
+		add_child(rp)
+		_remote_players[pid] = rp
+
+
 func _spawn_dinajpur_bots() -> void:
 	var bot_names: Array[String] = [
 		"Bot_Kantajew", "Bot_Rajbari", "Bot_Ramsagar", "Bot_HSTU",
@@ -133,11 +163,18 @@ func _spawn_dinajpur_bots() -> void:
 		"Bot_Kaharole", "Bot_Chirirbandar", "Bot_Hakimpur"
 	]
 	var char_ids: Array[String] = ["rocky", "tanha", "kabir", "arif"]
-	var bot_count: int = 11 if GameState.current_quality == GameState.QualityPreset.SMOOTH else 15
-	_initial_total_players = bot_count + 1
+	var human_count: int = maxi(1, NetworkManager.room_players.size()) if NetworkManager.is_online_mode else 1
+	var max_total: int = 12 if GameState.current_quality == GameState.QualityPreset.SMOOTH else 16
+	var bot_count: int = maxi(0, mini(bot_names.size(), max_total - human_count))
+	_initial_total_players = human_count + bot_count
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
+	if NetworkManager.is_online_mode:
+		rng.seed = NetworkManager.match_seed + 999
+	else:
+		rng.randomize()
+
+	var puppet_mode: bool = NetworkManager.is_online_mode and (not NetworkManager.is_host())
 
 	for i: int in range(bot_count):
 		var poi: Dictionary = GameState.dinajpur_pois[i % GameState.dinajpur_pois.size()]
@@ -153,9 +190,10 @@ func _spawn_dinajpur_bots() -> void:
 		var sp: Vector3 = map_node.find_dry_land_pos(raw_x, raw_z, 1.2)
 
 		var bot: BotEnemy = BotEnemy.new()
-		bot.setup_bot(bot_names[i], char_ids[i % char_ids.size()], sp, safe_zone)
+		bot.setup_bot(bot_names[i], char_ids[i % char_ids.size()], sp, safe_zone, i, puppet_mode)
 		bot.bot_eliminated.connect(_on_any_bot_eliminated)
 		add_child(bot)
+		_bots_by_id[i] = bot
 
 
 func _build_battle_hud() -> void:
@@ -437,6 +475,7 @@ func _build_battle_hud() -> void:
 
 	var again_btn: Button = _hud_btn("↻ আবার খেলুন (Play Again)", Color(0.90, 0.44, 0.12))
 	again_btn.custom_minimum_size = Vector2(195, 46)
+	again_btn.visible = not NetworkManager.is_online_mode
 	again_btn.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	rh.add_child(again_btn)
 
@@ -460,6 +499,16 @@ func _connect_signals() -> void:
 		_refresh_all_hud()
 	)
 	player.player_eliminated.connect(_on_player_eliminated)
+	player.net_action_triggered.connect(func(act: String, extra: Dictionary) -> void:
+		if NetworkManager.is_online_mode:
+			var payload: Dictionary = extra.duplicate()
+			payload["act"] = act
+			NetworkManager.send_event("p_act", payload)
+	)
+
+	if NetworkManager.is_online_mode:
+		NetworkManager.packet_received.connect(_on_network_packet)
+		NetworkManager.peer_left.connect(_on_online_peer_left)
 
 
 func _on_any_bot_eliminated(victim: String, killer: String) -> void:
@@ -475,21 +524,31 @@ func _check_alive_and_victory() -> void:
 	for b: Node in get_tree().get_nodes_in_group("bots"):
 		if is_instance_valid(b) and bool(b.get("is_alive")):
 			alive_bots += 1
-	var total_alive: int = alive_bots + (1 if player.is_alive else 0)
+	var alive_remotes: int = 0
+	for rp_val: Variant in _remote_players.values():
+		var rp: RemotePlayer = rp_val as RemotePlayer
+		if is_instance_valid(rp) and rp.is_alive:
+			alive_remotes += 1
+
+	var total_alive: int = alive_bots + alive_remotes + (1 if player.is_alive else 0)
 	_alive_lbl.text = "ALIVE: %d" % total_alive
 
-	if player.is_alive and alive_bots == 0:
+	if player.is_alive and alive_bots == 0 and alive_remotes == 0 and _initial_total_players > 1:
 		_show_match_end(true, 1, "")
 
 
 func _on_player_eliminated(killer_name: String) -> void:
 	if _match_ended:
 		return
-	var alive_bots: int = 0
+	var alive_others: int = 0
 	for b: Node in get_tree().get_nodes_in_group("bots"):
 		if is_instance_valid(b) and bool(b.get("is_alive")):
-			alive_bots += 1
-	_show_match_end(false, alive_bots + 1, killer_name)
+			alive_others += 1
+	for rp_val: Variant in _remote_players.values():
+		var rp: RemotePlayer = rp_val as RemotePlayer
+		if is_instance_valid(rp) and rp.is_alive:
+			alive_others += 1
+	_show_match_end(false, alive_others + 1, killer_name)
 
 
 func _show_match_end(victory: bool, rank: int, killer_name: String) -> void:
@@ -585,8 +644,187 @@ func _toggle_full_map() -> void:
 
 
 func _go_to_lobby() -> void:
+	if NetworkManager.is_online_mode:
+		NetworkManager.leave_room()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	get_tree().change_scene_to_file("res://src/ui/lobby_scene.tscn")
+
+
+func _process_network_sync(delta: float) -> void:
+	# 1. Broadcast local player state at 15Hz
+	if player != null and player.is_alive:
+		_net_state_accum += delta
+		if _net_state_accum >= 0.066:
+			_net_state_accum = 0.0
+			var hspd: float = Vector2(player.velocity.x, player.velocity.z).length()
+			var in_wtr: bool = map_node != null and player.global_position.y <= map_node.water_level_y + 0.22
+			NetworkManager.send_event("p_state", {
+				"x": snappedf(player.global_position.x, 0.02),
+				"y": snappedf(player.global_position.y, 0.02),
+				"z": snappedf(player.global_position.z, 0.02),
+				"yaw": snappedf(player.rotation.y, 0.01),
+				"spd": snappedf(hspd, 0.05),
+				"flr": player.is_on_floor(),
+				"crch": player.is_crouching,
+				"sky": player.is_skydiving,
+				"wtr": in_wtr,
+				"gun": player.is_gun_equipped,
+				"dx": snappedf(player.last_input_dir.x, 0.05),
+				"dy": snappedf(player.last_input_dir.y, 0.05),
+				"hp": player.hp,
+				"skl": player.skill_active_left > 0.0
+			})
+
+	# 2. Host broadcasts authoritative AI Bot snapshots (8Hz) & Safe Zone sync (0.5Hz)
+	if NetworkManager.is_host():
+		_host_bots_accum += delta
+		if _host_bots_accum >= 0.125:
+			_host_bots_accum = 0.0
+			var arr: Array = []
+			for bid: Variant in _bots_by_id.keys():
+				var b: BotEnemy = _bots_by_id[bid] as BotEnemy
+				if is_instance_valid(b) and b.is_alive:
+					var bspd: float = Vector2(b.velocity.x, b.velocity.z).length()
+					arr.append([
+						int(bid),
+						snappedf(b.global_position.x, 0.05),
+						snappedf(b.global_position.y, 0.05),
+						snappedf(b.global_position.z, 0.05),
+						snappedf(b.rotation.y, 0.02),
+						snappedf(bspd, 0.1),
+						b.hp
+					])
+			if not arr.is_empty():
+				NetworkManager.send_event("bots_sync", {"b": arr})
+
+		_host_zone_accum += delta
+		if _host_zone_accum >= 2.0 and safe_zone != null:
+			_host_zone_accum = 0.0
+			NetworkManager.send_event("zone_sync", {
+				"cx": safe_zone.center_pos.x,
+				"cy": safe_zone.center_pos.y,
+				"cr": safe_zone.current_radius,
+				"tx": safe_zone.target_center.x,
+				"ty": safe_zone.target_center.y,
+				"tr": safe_zone.target_radius,
+				"ph": safe_zone.current_phase,
+				"tm": safe_zone.phase_timer,
+				"sh": safe_zone.is_shrinking,
+				"dmg": safe_zone.damage_per_sec
+			})
+
+
+func _on_network_packet(from_id: int, ev: String, d: Dictionary) -> void:
+	match ev:
+		"p_state":
+			if not _remote_players.has(from_id):
+				var rp_new: RemotePlayer = RemotePlayer.new()
+				rp_new.setup_remote(from_id, "Player_%d" % from_id, "rocky", Vector3(float(d.get("x", 0)), float(d.get("y", 5)), float(d.get("z", 0))))
+				add_child(rp_new)
+				_remote_players[from_id] = rp_new
+			var rp: RemotePlayer = _remote_players[from_id] as RemotePlayer
+			if is_instance_valid(rp):
+				rp.apply_net_state(d)
+
+		"p_act":
+			if _remote_players.has(from_id):
+				var rp: RemotePlayer = _remote_players[from_id] as RemotePlayer
+				if is_instance_valid(rp):
+					rp.play_remote_action(String(d.get("act", "")), d)
+
+		"player_hit":
+			if player != null and player.is_alive:
+				player.apply_network_damage(
+					int(d.get("dmg", 15)),
+					int(d.get("by_id", from_id)),
+					String(d.get("by_name", "Enemy")),
+					String(d.get("wep", "Rifle"))
+				)
+
+		"player_died":
+			var vid: int = int(d.get("vid", from_id))
+			var vname: String = String(d.get("vname", "Player"))
+			var kid: int = int(d.get("kid", 0))
+			var kname: String = String(d.get("kname", "Survivor"))
+			var wep: String = String(d.get("wep", "Rifle"))
+
+			if _remote_players.has(vid):
+				var vrp: RemotePlayer = _remote_players[vid] as RemotePlayer
+				if is_instance_valid(vrp):
+					vrp.mark_eliminated_remotely()
+
+			if kid == NetworkManager.my_peer_id and player != null:
+				player.kills += 1
+				_killfeed_lbl.text = "🔥 YOU [%s]  eliminated %s!" % [wep, vname]
+			else:
+				_killfeed_lbl.text = "⚡ %s [%s] eliminated %s" % [kname, wep, vname]
+			_refresh_all_hud()
+
+		"bots_sync":
+			if not NetworkManager.is_host() and d.has("b") and d["b"] is Array:
+				for entry: Variant in (d["b"] as Array):
+					if entry is Array and (entry as Array).size() >= 7:
+						var ea: Array = entry as Array
+						var bid: int = int(ea[0])
+						if _bots_by_id.has(bid):
+							var bnode: BotEnemy = _bots_by_id[bid] as BotEnemy
+							if is_instance_valid(bnode) and bnode.is_alive:
+								bnode.apply_puppet_sync(float(ea[1]), float(ea[2]), float(ea[3]), float(ea[4]), float(ea[5]), int(ea[6]))
+
+		"bot_fire":
+			if not NetworkManager.is_host():
+				var bid: int = int(d.get("bid", -1))
+				if _bots_by_id.has(bid):
+					var bnode: BotEnemy = _bots_by_id[bid] as BotEnemy
+					if is_instance_valid(bnode) and bnode.is_alive:
+						bnode.play_puppet_fire(Vector3(float(d.get("ex", 0)), float(d.get("ey", 1)), float(d.get("ez", 0))))
+
+		"bot_hit":
+			if NetworkManager.is_host():
+				var bid: int = int(d.get("bid", -1))
+				if _bots_by_id.has(bid):
+					var bnode: BotEnemy = _bots_by_id[bid] as BotEnemy
+					if is_instance_valid(bnode) and bnode.is_alive:
+						bnode.apply_host_bot_hit(
+							int(d.get("dmg", 20)),
+							bool(d.get("hs", false)),
+							int(d.get("kid", from_id)),
+							String(d.get("kname", "Friend")),
+							String(d.get("wep", "Rifle"))
+						)
+
+		"bot_died":
+			var bid: int = int(d.get("bid", -1))
+			var bname: String = String(d.get("bname", "Bot"))
+			var kid: int = int(d.get("kid", 0))
+			var kname: String = String(d.get("kname", "Survivor"))
+			var wep: String = String(d.get("wep", "Rifle"))
+			if not NetworkManager.is_host() and _bots_by_id.has(bid):
+				var bnode: BotEnemy = _bots_by_id[bid] as BotEnemy
+				if is_instance_valid(bnode) and bnode.is_alive:
+					bnode._die(kname, kid, wep)
+			if kid == NetworkManager.my_peer_id and player != null:
+				player.kills += 1
+				_killfeed_lbl.text = "🔥 YOU [%s]  eliminated %s!" % [wep, bname]
+				_refresh_all_hud()
+
+		"loot_taken":
+			if map_node != null:
+				map_node.remove_loot_crate_by_id(int(d.get("cid", -1)))
+
+		"zone_sync":
+			if not NetworkManager.is_host() and safe_zone != null:
+				safe_zone.apply_net_sync(d)
+
+
+func _on_online_peer_left(left_id: int, _new_host: int) -> void:
+	if _remote_players.has(left_id):
+		var rp: RemotePlayer = _remote_players[left_id] as RemotePlayer
+		if is_instance_valid(rp) and rp.is_alive:
+			_killfeed_lbl.text = "%s ম্যাচ ছেড়ে চলে গেছে" % rp.display_name
+			rp.mark_eliminated_remotely()
+		_remote_players.erase(left_id)
+	call_deferred("_check_alive_and_victory")
 
 
 func _panel(bg: Color, border: Color) -> PanelContainer:

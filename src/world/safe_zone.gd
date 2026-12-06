@@ -23,9 +23,24 @@ var _damage_accum: float = 0.0
 
 func _ready() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
+	if NetworkManager.is_online_mode:
+		rng.seed = NetworkManager.match_seed + 77
+	else:
+		rng.randomize()
 	target_center = Vector2(rng.randf_range(-38.0, 38.0), rng.randf_range(-38.0, 38.0))
 	_build_zone_wall()
+
+
+func apply_net_sync(d: Dictionary) -> void:
+	center_pos = Vector2(float(d.get("cx", center_pos.x)), float(d.get("cy", center_pos.y)))
+	current_radius = float(d.get("cr", current_radius))
+	target_center = Vector2(float(d.get("tx", target_center.x)), float(d.get("ty", target_center.y)))
+	target_radius = float(d.get("tr", target_radius))
+	current_phase = int(d.get("ph", current_phase))
+	phase_timer = float(d.get("tm", phase_timer))
+	is_shrinking = bool(d.get("sh", is_shrinking))
+	damage_per_sec = float(d.get("dmg", damage_per_sec))
+	_update_visual()
 
 
 func _process(delta: float) -> void:
