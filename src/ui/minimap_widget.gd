@@ -60,7 +60,7 @@ func _draw() -> void:
 	draw_rect(Rect2(ram_pt - Vector2(6, 9), Vector2(12, 18)), Color(0.12, 0.62, 0.82), true)
 
 	# Draw Dinajpur POIs
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = GameState.ui_font if GameState.ui_font != null else ThemeDB.fallback_font
 	var fsize: int = 13 if show_full_map else 9
 	for poi: Dictionary in GameState.dinajpur_pois:
 		var wpos: Vector3 = poi["pos"] as Vector3

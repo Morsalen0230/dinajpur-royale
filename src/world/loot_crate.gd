@@ -91,6 +91,8 @@ func _build_visual() -> void:
 
 	var lbl: Label3D = Label3D.new()
 	lbl.text = _get_loot_label()
+	if GameState.ui_font != null:
+		lbl.font = GameState.ui_font
 	lbl.font_size = 26
 	lbl.outline_size = 8
 	lbl.modulate = item_color.lightened(0.35)

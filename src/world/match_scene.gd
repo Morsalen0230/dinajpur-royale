@@ -82,7 +82,7 @@ func _process(delta: float) -> void:
 
 	if _zone_lbl != null and safe_zone != null:
 		var outside: bool = player != null and player.is_alive and not safe_zone.is_inside_zone(player.global_position)
-		_zone_lbl.text = ("⚠ জোনের বাইরে! ভেতরে যান! | " if outside else "") + safe_zone.get_status_text()
+		_zone_lbl.text = ("[!] জোনের বাইরে! ভেতরে যান! | " if outside else "") + safe_zone.get_status_text()
 		_zone_lbl.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28) if outside else Color(0.58, 0.88, 1.0))
 
 	if player != null and player.is_alive:
@@ -236,7 +236,7 @@ func _build_battle_hud() -> void:
 	# 3. Top-Center Drop Banner & Killfeed
 	var drop_poi: Dictionary = GameState.get_poi_by_id(GameState.selected_drop_poi_id)
 	_banner_lbl = Label.new()
-	_banner_lbl.text = "🪂 প্যারাসুট ড্রপ: %s\n(WASD / Joystick দিয়ে ল্যান্ডিং ঠিক করুন)" % String(drop_poi["name"])
+	_banner_lbl.text = "প্যারাসুট ড্রপ: %s\n(WASD / Joystick দিয়ে ল্যান্ডিং ঠিক করুন)" % String(drop_poi["name"])
 	_banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_banner_lbl.offset_top = 18
@@ -287,7 +287,7 @@ func _build_battle_hud() -> void:
 	_wep2_btn.pressed.connect(func() -> void: player.switch_weapon_slot(1))
 	tr_vbox.add_child(_wep2_btn)
 
-	_holster_btn = _hud_btn("✊ খালি হাত / পিঠে গান [G]", Color(0.55, 0.34, 0.14))
+	_holster_btn = _hud_btn("খালি হাত / পিঠে গান [G]", Color(0.55, 0.34, 0.14))
 	_holster_btn.custom_minimum_size = Vector2(235, 34)
 	_holster_btn.pressed.connect(func() -> void: player.toggle_gun_holster())
 	tr_vbox.add_child(_holster_btn)
@@ -325,7 +325,7 @@ func _build_battle_hud() -> void:
 	_medkit_btn.pressed.connect(func() -> void: player.use_medkit())
 	quick_hbox.add_child(_medkit_btn)
 
-	_skill_btn = _hud_btn("★ Skill Ready [E]", Color(0.78, 0.44, 0.12))
+	_skill_btn = _hud_btn("* Skill Ready [E]", Color(0.78, 0.44, 0.12))
 	_skill_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_skill_btn.pressed.connect(func() -> void: player.activate_skill())
 	quick_hbox.add_child(_skill_btn)
@@ -367,7 +367,7 @@ func _build_battle_hud() -> void:
 	_mobile_layer.add_child(_joystick)
 
 	# Big Free Fire Right-Side Action Cluster
-	var fire_btn: Button = _hud_btn("🔥 FIRE", Color(0.92, 0.34, 0.12))
+	var fire_btn: Button = _hud_btn("FIRE", Color(0.92, 0.34, 0.12))
 	fire_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	fire_btn.offset_left = -212
 	fire_btn.offset_top = -188
@@ -377,7 +377,7 @@ func _build_battle_hud() -> void:
 	fire_btn.button_up.connect(func() -> void: player.mobile_firing = false)
 	_mobile_layer.add_child(fire_btn)
 
-	var scope_btn: Button = _hud_btn("🎯 SCOPE", Color(0.18, 0.38, 0.62))
+	var scope_btn: Button = _hud_btn("SCOPE", Color(0.18, 0.38, 0.62))
 	scope_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	scope_btn.offset_left = -96
 	scope_btn.offset_top = -270
@@ -386,7 +386,7 @@ func _build_battle_hud() -> void:
 	scope_btn.pressed.connect(func() -> void: player.toggle_scope())
 	_mobile_layer.add_child(scope_btn)
 
-	var jump_btn: Button = _hud_btn("⬆ JUMP", Color(0.22, 0.48, 0.36))
+	var jump_btn: Button = _hud_btn("JUMP", Color(0.22, 0.48, 0.36))
 	jump_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	jump_btn.offset_left = -92
 	jump_btn.offset_top = -196
@@ -395,7 +395,7 @@ func _build_battle_hud() -> void:
 	jump_btn.pressed.connect(func() -> void: player.trigger_jump())
 	_mobile_layer.add_child(jump_btn)
 
-	var crouch_btn: Button = _hud_btn("⬇ CROUCH", Color(0.26, 0.30, 0.42))
+	var crouch_btn: Button = _hud_btn("CROUCH", Color(0.26, 0.30, 0.42))
 	crouch_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	crouch_btn.offset_left = -92
 	crouch_btn.offset_top = -132
@@ -404,7 +404,7 @@ func _build_battle_hud() -> void:
 	crouch_btn.pressed.connect(func() -> void: player.toggle_crouch())
 	_mobile_layer.add_child(crouch_btn)
 
-	var reload_btn: Button = _hud_btn("↻ RELOAD", Color(0.42, 0.32, 0.18))
+	var reload_btn: Button = _hud_btn("RELOAD", Color(0.42, 0.32, 0.18))
 	reload_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	reload_btn.offset_left = -205
 	reload_btn.offset_top = -256
@@ -432,7 +432,7 @@ func _build_battle_hud() -> void:
 	fmt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fmt.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
 	fmh.add_child(fmt)
-	var close_m: Button = _hud_btn("✕ Close", Color(0.65, 0.20, 0.20))
+	var close_m: Button = _hud_btn("X Close", Color(0.65, 0.20, 0.20))
 	close_m.pressed.connect(_toggle_full_map)
 	fmh.add_child(close_m)
 
@@ -473,13 +473,13 @@ func _build_battle_hud() -> void:
 	rh.add_theme_constant_override("separation", 16)
 	rv.add_child(rh)
 
-	var again_btn: Button = _hud_btn("↻ আবার খেলুন (Play Again)", Color(0.90, 0.44, 0.12))
+	var again_btn: Button = _hud_btn("আবার খেলুন (Play Again)", Color(0.90, 0.44, 0.12))
 	again_btn.custom_minimum_size = Vector2(195, 46)
 	again_btn.visible = not NetworkManager.is_online_mode
 	again_btn.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	rh.add_child(again_btn)
 
-	var back_btn: Button = _hud_btn("🏠 লবিতে যান (Lobby)", Color(0.20, 0.36, 0.58))
+	var back_btn: Button = _hud_btn("লবিতে যান (Lobby)", Color(0.20, 0.36, 0.58))
 	back_btn.custom_minimum_size = Vector2(175, 46)
 	back_btn.pressed.connect(_go_to_lobby)
 	rh.add_child(back_btn)
@@ -490,12 +490,12 @@ func _connect_signals() -> void:
 	player.weapon_updated.connect(_refresh_weapon_hud)
 	player.skill_updated.connect(_refresh_skill_hud)
 	player.parachute_landed.connect(func() -> void:
-		_banner_lbl.text = "✓ ল্যান্ডিং সফল! দিনাজপুর ম্যাপে টিকে থাকুন ও BOOYAH জিতুন!"
+		_banner_lbl.text = "ল্যান্ডিং সফল! দিনাজপুর ম্যাপে টিকে থাকুন ও BOOYAH জিতুন!"
 		_banner_lbl.visible = true
 		_banner_timer = 3.2
 	)
 	player.kill_scored.connect(func(vname: String, wname: String) -> void:
-		_killfeed_lbl.text = "🔥 YOU [%s]  eliminated %s!" % [wname, vname]
+		_killfeed_lbl.text = "YOU [%s] eliminated %s!" % [wname, vname]
 		_refresh_all_hud()
 	)
 	player.player_eliminated.connect(_on_player_eliminated)
@@ -557,7 +557,7 @@ func _show_match_end(victory: bool, rank: int, killer_name: String) -> void:
 	_result_modal.visible = true
 
 	if victory:
-		_result_title.text = "🏆 BOOYAH! #1"
+		_result_title.text = "BOOYAH! #1"
 		_result_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.18))
 		_result_stats.text = "দিনাজপুর রয়্যালের চ্যাম্পিয়ন!\nRank: #1 / %d  |  Kills: %d  |  Damage: %d" % [
 			_initial_total_players, player.kills, player.total_damage_dealt
@@ -588,23 +588,23 @@ func _refresh_weapon_hud() -> void:
 	var eq: bool = player.is_gun_equipped
 	var r0: String = " (Reloading...)" if (eq and player.is_reloading and player.active_slot == 0) else ""
 	var r1: String = " (Reloading...)" if (eq and player.is_reloading and player.active_slot == 1) else ""
-	_wep1_btn.text = "%s1: %s [%d/%d]%s" % ["▶ " if (eq and player.active_slot == 0) else "", String(w0["name"]), player.clip_ammo[0], int(w0["mag_size"]), r0]
-	_wep2_btn.text = "%s2: %s [%d/%d]%s" % ["▶ " if (eq and player.active_slot == 1) else "", String(w1["name"]), player.clip_ammo[1], int(w1["mag_size"]), r1]
+	_wep1_btn.text = "%s1: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 0) else "", String(w0["name"]), player.clip_ammo[0], int(w0["mag_size"]), r0]
+	_wep2_btn.text = "%s2: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 1) else "", String(w1["name"]), player.clip_ammo[1], int(w1["mag_size"]), r1]
 	if _holster_btn != null:
 		if not eq:
-			_holster_btn.text = "▶ ✊ খালি হাত সক্রিয় (গান পিঠে) [G]"
+			_holster_btn.text = "> খালি হাত সক্রিয় (গান পিঠে) [G]"
 		else:
-			_holster_btn.text = "✊ পিঠে গান রাখুন (Fist Run) [G]"
+			_holster_btn.text = "পিঠে গান রাখুন (Fist Run) [G]"
 
 
 func _refresh_skill_hud(cd_left: float, active_left: float) -> void:
 	var cdata: Dictionary = GameState.get_selected_character()
 	if active_left > 0.0:
-		_skill_btn.text = "⚡ %s ACTIVE (%.1fs)" % [String(cdata["skill_name"]), active_left]
+		_skill_btn.text = "* %s ACTIVE (%.1fs)" % [String(cdata["skill_name"]), active_left]
 	elif cd_left > 0.0:
-		_skill_btn.text = "⏳ %s (%ds)" % [String(cdata["skill_name"]), ceili(cd_left)]
+		_skill_btn.text = "%s (%ds)" % [String(cdata["skill_name"]), ceili(cd_left)]
 	else:
-		_skill_btn.text = "★ %s Ready [E]" % String(cdata["skill_name"])
+		_skill_btn.text = "* %s Ready [E]" % String(cdata["skill_name"])
 
 
 func _draw_crosshair() -> void:
@@ -755,9 +755,9 @@ func _on_network_packet(from_id: int, ev: String, d: Dictionary) -> void:
 
 			if kid == NetworkManager.my_peer_id and player != null:
 				player.kills += 1
-				_killfeed_lbl.text = "🔥 YOU [%s]  eliminated %s!" % [wep, vname]
+				_killfeed_lbl.text = "YOU [%s] eliminated %s!" % [wep, vname]
 			else:
-				_killfeed_lbl.text = "⚡ %s [%s] eliminated %s" % [kname, wep, vname]
+				_killfeed_lbl.text = "%s [%s] eliminated %s" % [kname, wep, vname]
 			_refresh_all_hud()
 
 		"bots_sync":
@@ -805,7 +805,7 @@ func _on_network_packet(from_id: int, ev: String, d: Dictionary) -> void:
 					bnode._die(kname, kid, wep)
 			if kid == NetworkManager.my_peer_id and player != null:
 				player.kills += 1
-				_killfeed_lbl.text = "🔥 YOU [%s]  eliminated %s!" % [wep, bname]
+				_killfeed_lbl.text = "YOU [%s] eliminated %s!" % [wep, bname]
 				_refresh_all_hud()
 
 		"loot_taken":

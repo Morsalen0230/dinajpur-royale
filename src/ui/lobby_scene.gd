@@ -227,7 +227,7 @@ func _build_lobby_ui() -> void:
 	# Right Panel — Drop Zone + LIVE ONLINE CUSTOM ROOM + Start Match
 	var right_panel: PanelContainer = _styled_panel(Color(0.07, 0.10, 0.17, 0.90), Color(0.25, 0.72, 0.98, 0.85))
 	right_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	right_panel.offset_left = -442
+	right_panel.offset_left = -454
 	right_panel.offset_top = 74
 	right_panel.offset_right = -16
 	right_panel.offset_bottom = 706
@@ -243,7 +243,7 @@ func _build_lobby_ui() -> void:
 	rvbox.add_child(_drop_title_lbl)
 
 	_map_preview = MinimapWidget.new()
-	_map_preview.custom_minimum_size = Vector2(396, 132)
+	_map_preview.custom_minimum_size = Vector2(400, 128)
 	_map_preview.show_full_map = false
 	rvbox.add_child(_map_preview)
 
@@ -256,7 +256,9 @@ func _build_lobby_ui() -> void:
 	for poi: Dictionary in GameState.dinajpur_pois:
 		var pid: String = String(poi["id"])
 		var pbtn: Button = _styled_button(String(poi["name"]), Color(0.15, 0.22, 0.34))
-		pbtn.custom_minimum_size = Vector2(128, 28)
+		pbtn.custom_minimum_size = Vector2(130, 28)
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pbtn.clip_text = true
 		pbtn.add_theme_font_size_override("font_size", 11)
 		pbtn.pressed.connect(func() -> void:
 			GameState.selected_drop_poi_id = pid
@@ -269,7 +271,7 @@ func _build_lobby_ui() -> void:
 
 	# === LIVE ONLINE FRIENDS / CUSTOM ROOM SECTION ===
 	var net_hdr: Label = Label.new()
-	net_hdr.text = "🌐 LIVE MULTIPLAYER (বন্ধুদের সাথে ফ্রি অনলাইন রুম)"
+	net_hdr.text = "[LIVE] বন্ধুদের সাথে ফ্রি অনলাইন রুম"
 	net_hdr.add_theme_font_size_override("font_size", 14)
 	net_hdr.add_theme_color_override("font_color", Color(1.0, 0.84, 0.25))
 	rvbox.add_child(net_hdr)
@@ -295,20 +297,22 @@ func _build_lobby_ui() -> void:
 	create_row.add_theme_constant_override("separation", 6)
 	rvbox.add_child(create_row)
 
-	var create_btn: Button = _styled_button("➕ Create Room (রুম তৈরি)", Color(0.16, 0.54, 0.34))
+	var create_btn: Button = _styled_button("+ Create Room (রুম তৈরি)", Color(0.16, 0.54, 0.34))
 	create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	create_btn.clip_text = true
 	create_btn.add_theme_font_size_override("font_size", 12)
 	create_btn.pressed.connect(func() -> void:
-		_room_status_lbl.text = "⏳ অনলাইন সার্ভারে রুম তৈরি হচ্ছে..."
+		_room_status_lbl.text = "অনলাইন সার্ভারে রুম তৈরি হচ্ছে..."
 		NetworkManager.create_custom_room(_name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	create_row.add_child(create_btn)
 
-	var quick_btn: Button = _styled_button("⚡ Quick Online", Color(0.54, 0.32, 0.72))
+	var quick_btn: Button = _styled_button("* Quick Online", Color(0.54, 0.32, 0.72))
 	quick_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick_btn.clip_text = true
 	quick_btn.add_theme_font_size_override("font_size", 12)
 	quick_btn.pressed.connect(func() -> void:
-		_room_status_lbl.text = "⏳ অনলাইন ম্যাচ খোঁজা হচ্ছে..."
+		_room_status_lbl.text = "অনলাইন ম্যাচ খোঁজা হচ্ছে..."
 		NetworkManager.quick_match_online(_name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	create_row.add_child(quick_btn)
@@ -318,30 +322,30 @@ func _build_lobby_ui() -> void:
 	rvbox.add_child(join_row)
 
 	_code_input = LineEdit.new()
-	_code_input.placeholder_text = "Room Code (যেমন: DINA-1234)"
+	_code_input.placeholder_text = "Room Code (DINA-1234)"
 	_code_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_code_input.custom_minimum_size = Vector2(140, 30)
+	_code_input.custom_minimum_size = Vector2(130, 30)
 	_code_input.add_theme_font_size_override("font_size", 13)
 	join_row.add_child(_code_input)
 
-	var join_btn: Button = _styled_button("🔗 Join Room", Color(0.18, 0.44, 0.76))
+	var join_btn: Button = _styled_button("Join Room", Color(0.18, 0.44, 0.76))
 	join_btn.add_theme_font_size_override("font_size", 12)
 	join_btn.pressed.connect(func() -> void:
-		_room_status_lbl.text = "⏳ রুমে জয়েন করা হচ্ছে..."
+		_room_status_lbl.text = "রুমে জয়েন করা হচ্ছে..."
 		NetworkManager.join_custom_room(_code_input.text, _name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	join_row.add_child(join_btn)
 
-	_copy_code_btn = _styled_button("📋 Copy", Color(0.32, 0.38, 0.48))
+	_copy_code_btn = _styled_button("Copy", Color(0.32, 0.38, 0.48))
 	_copy_code_btn.add_theme_font_size_override("font_size", 12)
 	_copy_code_btn.visible = false
 	_copy_code_btn.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(NetworkManager.room_code)
-		_copy_code_btn.text = "✓ Copied!"
+		_copy_code_btn.text = "Copied!"
 	)
 	join_row.add_child(_copy_code_btn)
 
-	_leave_room_btn = _styled_button("✕ Leave", Color(0.68, 0.22, 0.22))
+	_leave_room_btn = _styled_button("Leave", Color(0.68, 0.22, 0.22))
 	_leave_room_btn.add_theme_font_size_override("font_size", 12)
 	_leave_room_btn.visible = false
 	_leave_room_btn.pressed.connect(func() -> void:
@@ -361,16 +365,17 @@ func _build_lobby_ui() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rvbox.add_child(spacer)
 
-	_start_btn = _styled_button("START SOLO MATCH • অফলাইন খেলা শুরু ▶", Color(0.92, 0.42, 0.10))
-	_start_btn.custom_minimum_size = Vector2(0, 48)
-	_start_btn.add_theme_font_size_override("font_size", 18)
+	_start_btn = _styled_button("START SOLO MATCH • অফলাইন খেলা শুরু >", Color(0.92, 0.42, 0.10))
+	_start_btn.custom_minimum_size = Vector2(0, 46)
+	_start_btn.clip_text = true
+	_start_btn.add_theme_font_size_override("font_size", 17)
 	_start_btn.pressed.connect(_on_start_match)
 	rvbox.add_child(_start_btn)
 
 
 func _connect_network_signals() -> void:
 	NetworkManager.room_joined.connect(func(_code: String, _id: int, _host: bool) -> void:
-		_copy_code_btn.text = "📋 Copy"
+		_copy_code_btn.text = "Copy"
 		_refresh_room_ui()
 	)
 	NetworkManager.room_updated.connect(func(_r: Dictionary) -> void:
@@ -378,7 +383,7 @@ func _connect_network_signals() -> void:
 	)
 	NetworkManager.connection_error.connect(func(err_msg: String) -> void:
 		_room_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
-		_room_status_lbl.text = "⚠ " + err_msg
+		_room_status_lbl.text = "[!] " + err_msg
 		_refresh_start_btn()
 	)
 	NetworkManager.disconnected_from_room.connect(func() -> void:
@@ -406,11 +411,11 @@ func _refresh_room_ui() -> void:
 	for p_var: Variant in NetworkManager.room_players:
 		if p_var is Dictionary:
 			var pd: Dictionary = p_var as Dictionary
-			var tag: String = "★" if bool(pd.get("is_host", false)) else "⚡"
+			var tag: String = "[Host] " if bool(pd.get("is_host", false)) else ""
 			names_list.append("%s%s" % [tag, String(pd.get("name", "Player"))])
 
 	_room_status_lbl.add_theme_color_override("font_color", Color(0.42, 0.98, 0.62))
-	_room_status_lbl.text = "🟢 Room: %s (%d জন যুক্ত) — বন্ধুদের কোড দিন!\nপ্লেয়ার: %s" % [
+	_room_status_lbl.text = "Room: %s (%d জন যুক্ত) — বন্ধুদের কোড দিন!\nপ্লেয়ার: %s" % [
 		NetworkManager.room_code,
 		NetworkManager.room_players.size(),
 		", ".join(names_list)
@@ -423,13 +428,13 @@ func _refresh_start_btn() -> void:
 		return
 	if not NetworkManager.in_room:
 		_start_btn.disabled = false
-		_start_btn.text = "START SOLO MATCH • অফলাইন খেলা শুরু ▶"
+		_start_btn.text = "START SOLO MATCH • অফলাইন খেলা শুরু >"
 	elif NetworkManager.is_host():
 		_start_btn.disabled = false
-		_start_btn.text = "START ONLINE ROOM (%d Players) ▶" % maxi(1, NetworkManager.room_players.size())
+		_start_btn.text = "START ONLINE ROOM (%d Players) >" % maxi(1, NetworkManager.room_players.size())
 	else:
 		_start_btn.disabled = true
-		_start_btn.text = "⏳ Host ম্যাচ শুরু করার অপেক্ষায়..."
+		_start_btn.text = "Host ম্যাচ শুরু করার অপেক্ষায়..."
 
 
 func _refresh_character_showcase() -> void:
@@ -439,14 +444,14 @@ func _refresh_character_showcase() -> void:
 
 	_char_title_lbl.text = String(cdata["name"])
 	_char_role_lbl.text = String(cdata["role"])
-	_skill_lbl.text = "★ Active Skill: %s\n%s (Cooldown: %ds)" % [
+	_skill_lbl.text = "* Active Skill: %s\n%s (Cooldown: %ds)" % [
 		String(cdata["skill_name"]),
 		String(cdata["skill_desc"]),
 		int(cdata["cooldown"])
 	]
 
 	if _showcase_rig.using_custom_glb:
-		_glb_badge_lbl.text = "✓ Skinned 3D FBX + 10 Animations + Live Online Ready!"
+		_glb_badge_lbl.text = "[OK] Skinned 3D FBX + 10 Animations + Live Online Ready!"
 	else:
 		_glb_badge_lbl.text = "Using Procedural 3D Rig"
 

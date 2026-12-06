@@ -408,6 +408,8 @@ func _build_poi_sky_markers() -> void:
 		var pos: Vector3 = poi["pos"] as Vector3
 		var lbl: Label3D = Label3D.new()
 		lbl.text = "%s\n(%s)" % [String(poi["name"]), String(poi["en_name"])]
+		if GameState.ui_font != null:
+			lbl.font = GameState.ui_font
 		lbl.font_size = 42
 		lbl.outline_size = 12
 		lbl.modulate = (poi["color"] as Color).lightened(0.35)

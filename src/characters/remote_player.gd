@@ -52,7 +52,9 @@ func _ready() -> void:
 	rig.setup_character(character_id, true)
 
 	_name_label = Label3D.new()
-	_name_label.text = "⚡ %s [%d HP]" % [display_name, hp]
+	_name_label.text = "%s [%d HP]" % [display_name, hp]
+	if GameState.ui_font != null:
+		_name_label.font = GameState.ui_font
 	_name_label.font_size = 26
 	_name_label.outline_size = 9
 	_name_label.modulate = Color(0.35, 0.95, 1.0)
@@ -173,4 +175,4 @@ func mark_eliminated_remotely() -> void:
 
 func _refresh_overhead_label(headshot: bool) -> void:
 	if _name_label != null:
-		_name_label.text = "⚡ %s [%d HP]%s" % [display_name, hp, " HEADSHOT!" if headshot else ""]
+		_name_label.text = "%s [%d HP]%s" % [display_name, hp, " HEADSHOT!" if headshot else ""]

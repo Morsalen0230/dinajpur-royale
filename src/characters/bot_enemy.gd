@@ -69,6 +69,8 @@ func _ready() -> void:
 
 	_hp_label = Label3D.new()
 	_hp_label.text = display_name
+	if GameState.ui_font != null:
+		_hp_label.font = GameState.ui_font
 	_hp_label.font_size = 24
 	_hp_label.outline_size = 8
 	_hp_label.modulate = Color(1.0, 0.42, 0.36)

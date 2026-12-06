@@ -15,6 +15,7 @@ var current_quality: int = QualityPreset.STANDARD
 var selected_character_id: String = "rocky"
 var selected_drop_poi_id: String = "kantajew"
 var force_mobile_hud: bool = false
+var ui_font: Font = null
 
 ## Match summary populated when match ends
 var last_match_result: Dictionary = {
@@ -225,11 +226,25 @@ var discovered_glb_files: Array[String] = []
 
 
 func _ready() -> void:
+	_setup_ui_font()
 	_setup_input_actions()
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		current_quality = QualityPreset.SMOOTH
 		force_mobile_hud = true
 	scan_custom_glb_characters()
+
+
+func _setup_ui_font() -> void:
+	if ResourceLoader.exists("res://assets/fonts/HindSiliguri-SemiBold.ttf"):
+		var f: Resource = load("res://assets/fonts/HindSiliguri-SemiBold.ttf")
+		if f is Font:
+			ui_font = f as Font
+			var def_theme: Theme = ThemeDB.get_default_theme()
+			if def_theme != null:
+				def_theme.default_font = ui_font
+			var proj_theme: Theme = ThemeDB.get_project_theme()
+			if proj_theme != null:
+				proj_theme.default_font = ui_font
 
 
 func is_mobile_controls_enabled() -> bool:
