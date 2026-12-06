@@ -7,11 +7,11 @@ concerns and quality.
 
 ## Technology Stack
 
-- **Engine**: [CHOOSE: Web / Godot 4 / Unity / Unreal Engine 5]
-- **Language**: [CHOOSE: TypeScript / GDScript / C# / C++ / Blueprint]
+- **Engine**: Godot 4.4 (`gl_compatibility` renderer)
+- **Language**: GDScript (statically typed)
 - **Version Control**: Git with trunk-based development
-- **Build System**: [SPECIFY after choosing engine]
-- **Asset Pipeline**: [SPECIFY after choosing engine]
+- **Build System**: Godot Export Templates (Android `.aab`/`.apk`, Windows `.exe`, Web HTML5)
+- **Asset Pipeline**: Standard glTF 2.0 (`.glb`) in `assets/characters/` & `assets/models/` + procedural low-poly fallback meshes
 
 > **Note**: Engine-specialist agents exist for Godot, Unity, and Unreal with
 > dedicated sub-specialists. Use the set matching your engine.

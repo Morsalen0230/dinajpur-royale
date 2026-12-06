@@ -25,3 +25,24 @@ framework:
 # here. `/project-settings --local <key>=<value>` writes there; `/project-settings <key>=<value>`
 # edits this file. See `.agents/docs/config-resolution.md` for the full
 # precedence order.
+
+project:
+  name: "Dinajpur Royale"
+  genre: "battle-royale-tps"
+
+engine:
+  name: godot
+  version: "4.4"
+  language: gdscript
+  rendering: compatibility
+
+platform:
+  targets:
+    - android
+    - windows
+    - web
+  min_ram_gb: 2
+
+modes:
+  rigor: minimal
+  automation: guided

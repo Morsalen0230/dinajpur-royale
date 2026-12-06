@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#141824"/>
+  <polygon points="64,14 110,40 110,88 64,114 18,88 18,40" fill="#d9532f" opacity="0.9"/>
+  <polygon points="64,26 98,46 98,82 64,102 30,82 30,46" fill="#1f2638"/>
+  <text x="64" y="74" font-family="Arial, sans-serif" font-size="38" font-weight="bold" fill="#ffcc33" text-anchor="middle">DR</text>
+</svg>
