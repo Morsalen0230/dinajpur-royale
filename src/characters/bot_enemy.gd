@@ -207,7 +207,8 @@ func _evaluate_ai_goal() -> void:
 func _has_line_of_sight(target: Node3D) -> bool:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var from_pt: Vector3 = global_position + Vector3(0.0, 0.96, 0.0)
-	var to_pt: Vector3 = target.global_position + Vector3(0.0, 0.78, 0.0)
+	var t_crouch: bool = (target.get("is_crouching") == true) or (target.get("_net_crouching") == true)
+	var to_pt: Vector3 = target.global_position + Vector3(0.0, 0.38 if t_crouch else 0.78, 0.0)
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pt, to_pt, 1 | 2)
 	q.exclude = [get_rid()]
 	var hit: Dictionary = space.intersect_ray(q)
@@ -217,9 +218,11 @@ func _has_line_of_sight(target: Node3D) -> bool:
 func _fire_at_target(target: Node3D) -> void:
 	rig.trigger_fire_recoil()
 	var muzzle: Vector3 = rig.get_muzzle_global_pos()
+	var t_crouch: bool = (target.get("is_crouching") == true) or (target.get("_net_crouching") == true)
+	var aim_y: float = 0.36 if t_crouch else 0.75
 	var aim_pt: Vector3 = target.global_position + Vector3(
 		_rng.randf_range(-0.45, 0.45),
-		0.75 + _rng.randf_range(-0.25, 0.25),
+		aim_y + _rng.randf_range(-0.18, 0.18),
 		_rng.randf_range(-0.45, 0.45)
 	)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state

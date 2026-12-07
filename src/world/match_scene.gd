@@ -32,6 +32,8 @@ var _armor_bar: ProgressBar
 var _wep1_btn: Button
 var _wep2_btn: Button
 var _holster_btn: Button
+var _crouch_btn: Button
+var _mob_crouch_btn: Button
 var _medkit_btn: Button
 var _skill_btn: Button
 var _crosshair_box: Control
@@ -264,7 +266,7 @@ func _build_battle_hud() -> void:
 	tr_vbox.offset_left = -255
 	tr_vbox.offset_top = 14
 	tr_vbox.offset_right = -14
-	tr_vbox.offset_bottom = 210
+	tr_vbox.offset_bottom = 252
 	tr_vbox.add_theme_constant_override("separation", 6)
 	root.add_child(tr_vbox)
 
@@ -295,6 +297,11 @@ func _build_battle_hud() -> void:
 	_holster_btn.custom_minimum_size = Vector2(235, 34)
 	_holster_btn.pressed.connect(func() -> void: player.toggle_gun_holster())
 	tr_vbox.add_child(_holster_btn)
+
+	_crouch_btn = _hud_btn("বসুন / কভার নিন (Sit) [C]", Color(0.18, 0.40, 0.44))
+	_crouch_btn.custom_minimum_size = Vector2(235, 34)
+	_crouch_btn.pressed.connect(func() -> void: player.toggle_crouch())
+	tr_vbox.add_child(_crouch_btn)
 
 	# 5. Center Crosshair (Red when locked onto enemy!)
 	_crosshair_box = Control.new()
@@ -399,14 +406,14 @@ func _build_battle_hud() -> void:
 	jump_btn.pressed.connect(func() -> void: player.trigger_jump())
 	_mobile_layer.add_child(jump_btn)
 
-	var crouch_btn: Button = _hud_btn("CROUCH", Color(0.26, 0.30, 0.42))
-	crouch_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	crouch_btn.offset_left = -92
-	crouch_btn.offset_top = -132
-	crouch_btn.offset_right = -14
-	crouch_btn.offset_bottom = -80
-	crouch_btn.pressed.connect(func() -> void: player.toggle_crouch())
-	_mobile_layer.add_child(crouch_btn)
+	_mob_crouch_btn = _hud_btn("SIT", Color(0.26, 0.30, 0.42))
+	_mob_crouch_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_mob_crouch_btn.offset_left = -92
+	_mob_crouch_btn.offset_top = -132
+	_mob_crouch_btn.offset_right = -14
+	_mob_crouch_btn.offset_bottom = -80
+	_mob_crouch_btn.pressed.connect(func() -> void: player.toggle_crouch())
+	_mobile_layer.add_child(_mob_crouch_btn)
 
 	var reload_btn: Button = _hud_btn("RELOAD", Color(0.42, 0.32, 0.18))
 	reload_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -579,7 +586,7 @@ func _refresh_all_hud() -> void:
 		return
 	_hp_bar.value = player.hp
 	_armor_bar.value = player.armor
-	_hp_lbl.text = "HP %d / %d  |  Vest %d%%  |  [1/2] গান হাতে  |  [G/X] পিঠে গান  |  [M] ম্যাপ" % [player.hp, player.max_hp, player.armor]
+	_hp_lbl.text = "HP %d / %d  |  Vest %d%%  |  [1/2] গান  |  [G] পিঠে গান  |  [C] বসুন/লুকান  |  [M] ম্যাপ" % [player.hp, player.max_hp, player.armor]
 	_kills_lbl.text = "KILLS: %d" % player.kills
 	_medkit_btn.text = "+Medkit (%d) [H]" % player.medkits
 	_refresh_weapon_hud()
@@ -599,6 +606,13 @@ func _refresh_weapon_hud() -> void:
 			_holster_btn.text = "> খালি হাত সক্রিয় (গান পিঠে) [G]"
 		else:
 			_holster_btn.text = "পিঠে গান রাখুন (Fist Run) [G]"
+	if _crouch_btn != null:
+		if player.is_crouching:
+			_crouch_btn.text = "> বসে আছেন (Wall Cover) [C]"
+		else:
+			_crouch_btn.text = "বসুন / কভার নিন (Sit) [C]"
+	if _mob_crouch_btn != null:
+		_mob_crouch_btn.text = "STAND" if player.is_crouching else "SIT"
 
 
 func _refresh_skill_hud(cd_left: float, active_left: float) -> void:

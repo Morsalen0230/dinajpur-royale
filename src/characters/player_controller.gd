@@ -140,11 +140,14 @@ func _physics_process(delta: float) -> void:
 		_aim_check_accum = 0.0
 		_update_aim_target_check()
 
-	# Smooth camera FOV for scope ADS
+	# Smooth camera FOV for scope ADS + smooth crouch camera lower for wall-cover peeking!
 	if camera != null:
 		var wspec: Dictionary = get_current_weapon_spec()
 		var target_fov: float = float(wspec["fov_zoom"]) if is_scoped else 70.0
 		camera.fov = lerpf(camera.fov, target_fov, minf(1.0, delta * 12.0))
+	if camera_pivot != null:
+		var target_cam_y: float = 0.72 if is_crouching else 1.05
+		camera_pivot.position.y = lerpf(camera_pivot.position.y, target_cam_y, minf(1.0, delta * 12.0))
 
 	# Movement Vector (combines PC WASD + Mobile Virtual Joystick)
 	var input_dir: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -184,6 +187,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump"):
 			is_crouching = false
 			_sync_capsule_crouch()
+			weapon_updated.emit()
 			velocity.y = JUMP_VELOCITY
 
 	var sprinting: bool = (Input.is_action_pressed("sprint") or mobile_sprinting or mobile_move_vec.y < -0.78) and not is_crouching and not is_scoped
@@ -331,14 +335,15 @@ func toggle_crouch() -> void:
 		return
 	is_crouching = not is_crouching
 	_sync_capsule_crouch()
+	weapon_updated.emit()
 
 
 func _sync_capsule_crouch() -> void:
 	if _cap_shape == null or _col_shape == null:
 		return
 	if is_crouching:
-		_cap_shape.height = 0.76
-		_col_shape.position.y = 0.38
+		_cap_shape.height = 0.62
+		_col_shape.position.y = 0.31
 	else:
 		_cap_shape.height = 1.12
 		_col_shape.position.y = 0.56
@@ -348,6 +353,7 @@ func trigger_jump() -> void:
 	if is_alive and not is_skydiving and is_on_floor():
 		is_crouching = false
 		_sync_capsule_crouch()
+		weapon_updated.emit()
 		velocity.y = JUMP_VELOCITY
 
 

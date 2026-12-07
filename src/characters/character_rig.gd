@@ -152,13 +152,28 @@ func _attach_merged_mixamo_library(ap: AnimationPlayer) -> void:
 				var fist_sprint: Animation = _build_unarmed_sprint(r_armed, clean_walk)
 				_shared_anim_lib.add_animation("sprint_unarmed", fist_sprint)
 
-		# 3. Build snappy Parkour Somersault Roll (`parkour_roll`) from `parkour_raw` (`0.55s .. 2.15s`)
-		#    for high roof/cliff/parachute landings!
-		if _shared_anim_lib.has_animation("parkour_raw"):
-			var praw: Animation = _shared_anim_lib.get_animation("parkour_raw")
-			var roll_clip: Animation = _crop_animation_segment(praw, 0.55, minf(2.20, praw.length), Animation.LOOP_NONE)
-			_make_hips_in_place(roll_clip)
-			_shared_anim_lib.add_animation("parkour_roll", roll_clip)
+		# 4. Build Free Fire Deep Tactical Squat / Wall-Cover animations (`crouch_armed`, `crouch_shoot`,
+		#    `crouch_unarmed`, `crouch_walk_armed`, `crouch_walk_unarmed`) from `hard_landing` [1.12s..1.48s]!
+		if _shared_anim_lib.has_animation("hard_landing"):
+			var hland: Animation = _shared_anim_lib.get_animation("hard_landing")
+			var squat_base: Animation = _crop_animation_segment(hland, 1.12, minf(1.48, hland.length), Animation.LOOP_PINGPONG)
+			_make_hips_in_place(squat_base)
+
+			if _shared_anim_lib.has_animation("idle_armed"):
+				var c_armed: Animation = _combine_lower_and_upper(squat_base, _shared_anim_lib.get_animation("idle_armed"), Animation.LOOP_PINGPONG)
+				_shared_anim_lib.add_animation("crouch_armed", c_armed)
+			if _shared_anim_lib.has_animation("shoot"):
+				var c_shoot: Animation = _combine_lower_and_upper(squat_base, _shared_anim_lib.get_animation("shoot"), Animation.LOOP_LINEAR)
+				_shared_anim_lib.add_animation("crouch_shoot", c_shoot)
+			if _shared_anim_lib.has_animation("idle_unarmed"):
+				var c_unarmed: Animation = _combine_lower_and_upper(squat_base, _shared_anim_lib.get_animation("idle_unarmed"), Animation.LOOP_PINGPONG)
+				_shared_anim_lib.add_animation("crouch_unarmed", c_unarmed)
+			if _shared_anim_lib.has_animation("run_armed") and _shared_anim_lib.has_animation("idle_armed"):
+				var cw_armed: Animation = _build_crouch_walk(squat_base, _shared_anim_lib.get_animation("run_armed"), _shared_anim_lib.get_animation("idle_armed"))
+				_shared_anim_lib.add_animation("crouch_walk_armed", cw_armed)
+			if _shared_anim_lib.has_animation("walk_unarmed"):
+				var cw_unarmed: Animation = _build_crouch_walk(squat_base, _shared_anim_lib.get_animation("walk_unarmed"), _shared_anim_lib.get_animation("walk_unarmed"))
+				_shared_anim_lib.add_animation("crouch_walk_unarmed", cw_unarmed)
 
 	for lib_name: StringName in ap.get_animation_library_list():
 		ap.remove_animation_library(lib_name)
@@ -281,6 +296,133 @@ static func _build_seamless_walk_loop(src: Animation) -> Animation:
 			var sv: Vector3 = src.scale_track_interpolate(ti, t0)
 			out.scale_track_insert_key(dst_t, 0.0, sv)
 			out.scale_track_insert_key(dst_t, total_len, sv)
+
+	return out
+
+
+## Combines `lower_src` (Hips + Legs deep squat) with `upper_src` (Spine + Arms + Head rifle aim or unarmed)
+static func _combine_lower_and_upper(lower_src: Animation, upper_src: Animation, loop_mode: Animation.LoopMode) -> Animation:
+	var out: Animation = lower_src.duplicate(true) as Animation
+	out.loop_mode = loop_mode
+	var dur: float = out.length
+	var up_len: float = maxf(0.05, upper_src.length)
+	var upper_keywords: Array[String] = ["Spine", "Neck", "Head", "Shoulder", "Arm", "ForeArm", "Hand"]
+
+	for ti: int in range(out.get_track_count() - 1, -1, -1):
+		var pstr: String = String(out.track_get_path(ti))
+		for kw: String in upper_keywords:
+			if kw in pstr:
+				out.remove_track(ti)
+				break
+
+	for uti: int in range(upper_src.get_track_count()):
+		var upstr: String = String(upper_src.track_get_path(uti))
+		var is_upper: bool = false
+		for kw: String in upper_keywords:
+			if kw in upstr:
+				is_upper = true
+				break
+		if not is_upper:
+			continue
+		var ttype: Animation.TrackType = upper_src.track_get_type(uti)
+		if not (ttype in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]):
+			continue
+		var dti: int = out.add_track(ttype)
+		out.track_set_path(dti, upper_src.track_get_path(uti))
+		out.track_set_interpolation_type(dti, Animation.INTERPOLATION_LINEAR)
+		var steps: int = 10
+		var prev_q: Quaternion = Quaternion.IDENTITY
+		for s: int in range(steps + 1):
+			var frac: float = float(s) / float(steps)
+			var stime: float = minf(up_len, frac * up_len)
+			if ttype == Animation.TYPE_ROTATION_3D:
+				var rq: Quaternion = upper_src.rotation_track_interpolate(uti, stime).normalized()
+				if s > 0 and prev_q.dot(rq) < 0.0:
+					rq = -rq
+				prev_q = rq
+				out.rotation_track_insert_key(dti, frac * dur, rq)
+			else:
+				_insert_sampled_key(upper_src, uti, stime, out, dti, frac * dur)
+	return out
+
+
+## Builds a low stealth crouch-walk cycle keeping Hips low & knees bent while stepping smoothly!
+static func _build_crouch_walk(squat_src: Animation, stride_src: Animation, upper_src: Animation) -> Animation:
+	var dur: float = stride_src.length
+	var out: Animation = Animation.new()
+	out.length = dur
+	out.loop_mode = Animation.LOOP_LINEAR
+	var upper_keywords: Array[String] = ["Spine", "Neck", "Head", "Shoulder", "Arm", "ForeArm", "Hand"]
+	var sq_mid: float = squat_src.length * 0.5
+	var up_len: float = maxf(0.05, upper_src.length)
+	var steps: int = 16
+
+	# 1. Lower body: blend 58% deep squat pose with 42% stride motion so he stays low behind walls while sneaking!
+	for sti: int in range(stride_src.get_track_count()):
+		var spstr: String = String(stride_src.track_get_path(sti))
+		var is_upper: bool = false
+		for kw: String in upper_keywords:
+			if kw in spstr:
+				is_upper = true
+				break
+		if is_upper:
+			continue
+		var ttype: Animation.TrackType = stride_src.track_get_type(sti)
+		if not (ttype in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D]):
+			continue
+		var sq_ti: int = squat_src.find_track(stride_src.track_get_path(sti), ttype)
+		var dti: int = out.add_track(ttype)
+		out.track_set_path(dti, stride_src.track_get_path(sti))
+		out.track_set_interpolation_type(dti, Animation.INTERPOLATION_LINEAR)
+
+		if ttype == Animation.TYPE_POSITION_3D:
+			var sq_pos: Vector3 = squat_src.position_track_interpolate(sq_ti, sq_mid) if sq_ti >= 0 else stride_src.position_track_interpolate(sti, 0.0)
+			for s: int in range(steps + 1):
+				var frac: float = float(s) / float(steps)
+				var t_s: float = 0.0 if s == steps else frac * dur
+				var st_pos: Vector3 = stride_src.position_track_interpolate(sti, t_s)
+				var blended_p: Vector3 = Vector3(sq_pos.x, lerpf(sq_pos.y, st_pos.y, 0.20), sq_pos.z)
+				out.position_track_insert_key(dti, frac * dur, blended_p)
+		elif ttype == Animation.TYPE_ROTATION_3D:
+			var sq_q: Quaternion = squat_src.rotation_track_interpolate(sq_ti, sq_mid).normalized() if sq_ti >= 0 else Quaternion.IDENTITY
+			var prev_q: Quaternion = Quaternion.IDENTITY
+			for s: int in range(steps + 1):
+				var frac: float = float(s) / float(steps)
+				var t_s: float = 0.0 if s == steps else frac * dur
+				var st_q: Quaternion = stride_src.rotation_track_interpolate(sti, t_s).normalized()
+				if sq_q.dot(st_q) < 0.0:
+					st_q = -st_q
+				var bq: Quaternion = sq_q.slerp(st_q, 0.44).normalized() if sq_ti >= 0 else st_q
+				if s > 0 and prev_q.dot(bq) < 0.0:
+					bq = -bq
+				prev_q = bq
+				out.rotation_track_insert_key(dti, frac * dur, bq)
+
+	# 2. Upper body from upper_src
+	for uti: int in range(upper_src.get_track_count()):
+		var upstr: String = String(upper_src.track_get_path(uti))
+		var is_up: bool = false
+		for kw: String in upper_keywords:
+			if kw in upstr:
+				is_up = true
+				break
+		if not is_up:
+			continue
+		var ttype: Animation.TrackType = upper_src.track_get_type(uti)
+		if ttype != Animation.TYPE_ROTATION_3D:
+			continue
+		var dti: int = out.add_track(ttype)
+		out.track_set_path(dti, upper_src.track_get_path(uti))
+		out.track_set_interpolation_type(dti, Animation.INTERPOLATION_LINEAR)
+		var prev_uq: Quaternion = Quaternion.IDENTITY
+		for s: int in range(steps + 1):
+			var frac: float = float(s) / float(steps)
+			var t_u: float = 0.0 if s == steps else frac * up_len
+			var uq: Quaternion = upper_src.rotation_track_interpolate(uti, t_u).normalized()
+			if s > 0 and prev_uq.dot(uq) < 0.0:
+				uq = -uq
+			prev_uq = uq
+			out.rotation_track_insert_key(dti, frac * dur, uq)
 
 	return out
 
@@ -446,6 +588,8 @@ func trigger_fire_recoil() -> void:
 		_muzzle_flash_mesh.visible = true
 	if _current_anim == "idle_armed":
 		_play_mixamo("shoot", 1.30)
+	elif _current_anim == "crouch_armed":
+		_play_mixamo("crouch_shoot", 1.30)
 
 
 func trigger_reload_animation(duration: float) -> void:
@@ -573,8 +717,7 @@ func update_animation(
 	set_parachute_visible(skydiving)
 
 	if _body_root != null:
-		var target_y: float = -0.26 if (crouching and not in_water and not skydiving) else 0.0
-		_body_root.position.y = lerpf(_body_root.position.y, target_y, minf(1.0, delta * 12.0))
+		_body_root.position.y = lerpf(_body_root.position.y, 0.0, minf(1.0, delta * 12.0))
 
 	if skydiving:
 		_play_mixamo("swim", 0.85)
@@ -586,6 +729,20 @@ func update_animation(
 		_play_mixamo("reload", _reload_speed_scale)
 	elif not on_floor:
 		_play_mixamo("run_armed" if gun_equipped else "sprint_unarmed", 0.55)
+	elif crouching:
+		# DEEP TACTICAL WALL-COVER SQUAT (Sit & Hide behind low walls, with or without gun!):
+		if gun_equipped:
+			if move_speed > 0.25:
+				_play_mixamo("crouch_walk_armed", 0.92)
+			elif _shoot_hold_timer > 0.0:
+				_play_mixamo("crouch_shoot", 1.30)
+			else:
+				_play_mixamo("crouch_armed", 0.45)
+		else:
+			if move_speed > 0.25:
+				_play_mixamo("crouch_walk_unarmed", 1.10)
+			else:
+				_play_mixamo("crouch_unarmed", 0.40)
 	elif gun_equipped:
 		# ARMED: Rifle stays locked in both hands!
 		var is_strafing: bool = absf(local_move_dir.x) > 0.48 and absf(local_move_dir.x) >= absf(local_move_dir.y) * 0.75
