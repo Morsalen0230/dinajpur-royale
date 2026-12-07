@@ -370,19 +370,24 @@ func _place_glb_building(
 			max_h = maxf(max_h, ch)
 
 	var base_y: float = dry_pt.y
-	if plinth_size.length_squared() > 1.0 and (base_y - min_h) > 0.25:
+	var is_clock_tower: bool = res_path.ends_with("clock_tower.glb")
+	if not is_clock_tower and plinth_size.length_squared() > 1.0 and (base_y - min_h) > 0.22:
 		var pad_h: float = clampf((base_y - min_h) + 0.45, 0.4, 3.8)
 		_add_solid_box(
-			Vector3(dry_pt.x, base_y - pad_h * 0.5 - 0.04, dry_pt.z),
+			Vector3(dry_pt.x, base_y - pad_h * 0.5 - 0.05, dry_pt.z),
 			Vector3(plinth_size.x, pad_h, plinth_size.y),
 			_get_mat("stone_plinth", Color(0.42, 0.40, 0.36), 0.92),
 			rot_y_deg,
 			false
 		)
 
-	bnode.position = Vector3(dry_pt.x, base_y - 0.03, dry_pt.z)
+	# Clock Tower's stairs/walls start at local y = 0.18..0.34m, so seating at -0.34m puts every bottom stair step 100% flush with the grass!
+	var y_seat: float = -0.34 if is_clock_tower else -0.05
+	bnode.position = Vector3(dry_pt.x, base_y + y_seat, dry_pt.z)
 	bnode.rotation_degrees.y = rot_y_deg
 	add_child(bnode)
+	if is_clock_tower:
+		_build_clock_tower_street_terrace(bnode.position)
 	return bnode.position
 
 
@@ -484,6 +489,70 @@ func _build_kantajew_shrine_accent(origin: Vector3) -> void:
 	_add_solid_box(origin + Vector3(0.0, 2.8, 0.0), Vector3(7.6, 3.4, 7.6), terra_mat)
 	_add_solid_box(origin + Vector3(0.0, 5.4, 0.0), Vector3(4.8, 2.2, 4.8), terra_mat)
 	_add_solid_box(origin + Vector3(0.0, 7.3, 0.0), Vector3(2.2, 1.8, 2.2), trim_mat)
+
+
+## Builds solid stone foundations + walkable wide stairs underneath Clock Tower's raised East/South street houses
+## (whose bottom vertices in `clean_clock_tower.scn` sit at local y = 0.85..1.14m) so ZERO houses ever float!
+func _build_clock_tower_street_terrace(ct_origin: Vector3) -> void:
+	var stone_mat: StandardMaterial3D = _get_mat("ct_terrace_stone", Color(0.47, 0.46, 0.43), 0.90)
+	var step_mat: StandardMaterial3D = _get_mat("ct_terrace_step", Color(0.54, 0.53, 0.49), 0.88)
+
+	# 1. Sub-grade base slab under the entire main courtyard & stairs (local Y = -0.60..+0.34m) so no wall corner ever shows a gap
+	_add_solid_box(
+		ct_origin + Vector3(-11.5, -0.13, -1.0),
+		Vector3(69.0, 0.94, 68.0),
+		stone_mat,
+		0.0,
+		false
+	)
+
+	# 2. Raised East Street Terrace under the two right-hand houses (local X = +12.5..+46.2, Z = -26.4..+35.7, top at local Y = +1.15m)
+	_add_solid_box(
+		ct_origin + Vector3(29.3, 0.32, 4.6),
+		Vector3(33.8, 1.66, 62.2),
+		stone_mat,
+		0.0,
+		false
+	)
+	# South-Center House Foundation extension (local X = +0.5..+14.0, Z = +11.5..+35.6, top at local Y = +0.98m)
+	_add_solid_box(
+		ct_origin + Vector3(7.2, 0.24, 23.5),
+		Vector3(13.6, 1.48, 24.2),
+		stone_mat,
+		0.0,
+		false
+	)
+
+	# 3. Walkable wide gradual stone steps / ramps on South, East, and North edges of the East Street Terrace
+	#    (each step rises only 0.14m — smaller than the player's 0.18m capsule hemisphere, so players walk right up effortlessly!)
+	for step_i: int in range(6):
+		var frac: float = float(step_i + 1) / 6.0
+		var top_y: float = lerpf(0.36, 1.15, frac)
+		var out_ext: float = float(6 - step_i) * 0.65
+		# South approach stairs (facing player in screenshot!)
+		_add_solid_box(
+			ct_origin + Vector3(24.0, top_y * 0.5, 35.6 + out_ext * 0.5),
+			Vector3(44.0, top_y, out_ext + 0.4),
+			step_mat,
+			0.0,
+			false
+		)
+		# North approach stairs
+		_add_solid_box(
+			ct_origin + Vector3(29.3, top_y * 0.5, -26.4 - out_ext * 0.5),
+			Vector3(33.6, top_y, out_ext + 0.4),
+			step_mat,
+			0.0,
+			false
+		)
+		# West courtyard-side connecting steps (local X = +12.5 going down toward X = +8.5)
+		_add_solid_box(
+			ct_origin + Vector3(12.5 - out_ext * 0.5, top_y * 0.5, -6.0),
+			Vector3(out_ext + 0.4, top_y, 38.0),
+			step_mat,
+			0.0,
+			false
+		)
 
 
 ## Queues one GPU-instanced low-poly structure/prop/tree + ultra-fast primitive collider in `_static_body`
