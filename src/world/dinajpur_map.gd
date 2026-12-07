@@ -11,6 +11,9 @@ extends Node3D
 
 const GRID_RES: int = 181
 const HALF_EXTENT: float = 190.0
+const CLEAN_TERRAIN_PATH: String = "res://assets/models/clean_terrain.scn"
+const TERRAIN_HEIGHTS_PATH: String = "res://assets/models/terrain_heights.bin"
+const CLEAN_PALM_PATH: String = "res://assets/models/clean_palm.scn"
 
 var loot_container: Node3D
 var water_level_y: float = 0.45
@@ -82,26 +85,34 @@ func find_dry_land_pos(wx: float, wz: float, y_offset: float = 0.2) -> Vector3:
 
 
 func _build_erangel_hilly_terrain() -> void:
-	# Visual terrain ONLY (`with_collision = false`!) — physics uses a 100% seamless HeightMapShape3D
-	# so players NEVER snag or get stuck on submesh cracks!
-	var terrain_wrapper: Node3D = GlbAssetLoader.spawn_model(
-		"res://assets/models/erangel_terrain.glb",
-		820.0,
-		"footprint",
-		false,
-		false,
-		"plane"
-	)
-	if terrain_wrapper != null:
-		_enhance_terrain_grass_detail(terrain_wrapper)
-		add_child(terrain_wrapper)
-		_bake_height_grid_from_terrain(terrain_wrapper)
-		_attach_seamless_heightmap_collider()
-	else:
-		# Fallback flat floor only if GLB missing
-		_height_grid.resize(GRID_RES * GRID_RES)
-		_height_grid.fill(0.0)
-		_add_solid_box(Vector3(0.0, -0.5, 0.0), Vector3(380.0, 1.0, 380.0), _get_mat("fb_grass", Color(0.26, 0.48, 0.22)))
+	var loaded_fast_terrain: bool = false
+	if ResourceLoader.exists(CLEAN_TERRAIN_PATH) and FileAccess.file_exists(TERRAIN_HEIGHTS_PATH):
+		var terr_ps: PackedScene = load(CLEAN_TERRAIN_PATH) as PackedScene
+		if terr_ps != null:
+			var fast_terr: Node3D = terr_ps.instantiate() as Node3D
+			if fast_terr != null and _load_prebaked_height_grid():
+				add_child(fast_terr)
+				_attach_seamless_heightmap_collider()
+				loaded_fast_terrain = true
+
+	if not loaded_fast_terrain:
+		var terrain_wrapper: Node3D = GlbAssetLoader.spawn_model(
+			"res://assets/models/erangel_terrain.glb",
+			820.0,
+			"footprint",
+			false,
+			false,
+			"plane"
+		)
+		if terrain_wrapper != null:
+			_enhance_terrain_grass_detail(terrain_wrapper)
+			add_child(terrain_wrapper)
+			_bake_height_grid_from_terrain(terrain_wrapper)
+			_attach_seamless_heightmap_collider()
+		else:
+			_height_grid.resize(GRID_RES * GRID_RES)
+			_height_grid.fill(0.0)
+			_add_solid_box(Vector3(0.0, -0.5, 0.0), Vector3(380.0, 1.0, 380.0), _get_mat("fb_grass", Color(0.26, 0.48, 0.22)))
 
 	# Add invisible outer island walls + safety underwater floor so players can wade across shallow rivers!
 	var seabed_cs: CollisionShape3D = CollisionShape3D.new()
@@ -123,6 +134,24 @@ func _build_erangel_hilly_terrain() -> void:
 		cs.shape = bs
 		cs.position = b_data[0]
 		_static_body.add_child(cs)
+
+
+func _load_prebaked_height_grid() -> bool:
+	var f: FileAccess = FileAccess.open(TERRAIN_HEIGHTS_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var saved_res: int = f.get_32()
+	if saved_res != GRID_RES:
+		f.close()
+		return false
+	water_level_y = f.get_float()
+	var byte_len: int = f.get_32()
+	var raw_bytes: PackedByteArray = f.get_buffer(byte_len)
+	f.close()
+	if raw_bytes.size() != GRID_RES * GRID_RES * 4:
+		return false
+	_height_grid = raw_bytes.to_float32_array()
+	return _height_grid.size() == GRID_RES * GRID_RES
 
 
 func _bake_height_grid_from_terrain(terrain_wrapper: Node3D) -> void:
@@ -251,7 +280,9 @@ func _place_glb_building(
 	target_metric: float,
 	fit_mode: String,
 	rot_y_deg: float,
-	plinth_size: Vector2 = Vector2.ZERO
+	plinth_size: Vector2 = Vector2.ZERO,
+	collider_mode: String = "trimesh",
+	cull_dist: float = 165.0
 ) -> Vector3:
 	var dry_pt: Vector3 = find_dry_land_pos(world_xz.x, world_xz.y, 0.0)
 	var bnode: Node3D = GlbAssetLoader.spawn_model(
@@ -259,7 +290,10 @@ func _place_glb_building(
 		target_metric,
 		fit_mode,
 		true,
-		GameState.current_quality != GameState.QualityPreset.SMOOTH
+		GameState.current_quality == GameState.QualityPreset.ULTRA,
+		"",
+		collider_mode,
+		cull_dist
 	)
 	if bnode == null:
 		return dry_pt
@@ -294,13 +328,13 @@ func _place_glb_building(
 func _build_dinajpur_glb_compounds() -> void:
 	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Authentic Free Fire Clock Tower + Kantajew Shrine!)
 	var p_kantajew: Vector3 = GameState.get_poi_by_id("kantajew")["pos"] as Vector3
-	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 46.0, "footprint", 0.0, Vector2(38.0, 38.0))
+	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 46.0, "footprint", 0.0, Vector2(38.0, 38.0), "trimesh", 240.0)
 	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 24.0, p_kantajew.z + 16.0, 0.0))
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 26.0, p_kantajew.z - 14.0), 6.8, "height", -35.0, Vector2(11.0, 11.0))
 
 	# 2. দিনাজপুর রাজবাড়ী (NW: Grand Colorful Palace Row + Free Fire Houses)
 	var p_rajbari: Vector3 = GameState.get_poi_by_id("rajbari")["pos"] as Vector3
-	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_rajbari.x, p_rajbari.z), 28.0, "footprint", 20.0, Vector2(26.0, 12.0))
+	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_rajbari.x, p_rajbari.z), 28.0, "footprint", 20.0, Vector2(26.0, 12.0), "box")
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_rajbari.x - 18.0, p_rajbari.z + 15.0), 6.8, "height", 90.0, Vector2(11.0, 11.0))
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_rajbari.x + 17.0, p_rajbari.z + 14.0), 6.8, "height", -90.0, Vector2(11.0, 11.0))
 
@@ -308,34 +342,34 @@ func _build_dinajpur_glb_compounds() -> void:
 	var p_ramsagar: Vector3 = GameState.get_poi_by_id("ramsagar")["pos"] as Vector3
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x - 10.0, p_ramsagar.z - 8.0), 6.8, "height", 15.0, Vector2(11.0, 11.0))
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x + 12.0, p_ramsagar.z + 8.0), 6.8, "height", -140.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_ramsagar.x + 2.0, p_ramsagar.z - 20.0), 7.5, "height", 0.0, Vector2(12.0, 12.0))
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_ramsagar.x + 2.0, p_ramsagar.z - 20.0), 7.5, "height", 0.0, Vector2(12.0, 12.0), "box")
 
 	# 4. হাজী দানেশ বিশ্ববিদ্যালয় - HSTU (West: Twin 2-Story Academic Motel Buildings + Hostel)
 	var p_hstu: Vector3 = GameState.get_poi_by_id("hstu")["pos"] as Vector3
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x - 10.0, p_hstu.z - 8.0), 24.0, "footprint", 0.0, Vector2(20.0, 22.0))
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x + 15.0, p_hstu.z + 12.0), 24.0, "footprint", 90.0, Vector2(22.0, 20.0))
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x - 10.0, p_hstu.z - 8.0), 24.0, "footprint", 0.0, Vector2(20.0, 22.0), "box")
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x + 15.0, p_hstu.z + 12.0), 24.0, "footprint", 90.0, Vector2(22.0, 20.0), "box")
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_hstu.x - 14.0, p_hstu.z + 14.0), 6.8, "height", 45.0, Vector2(11.0, 11.0))
 
 	# 5. বড়পুকুরিয়া কয়লাখনি (NE: Abandoned Industrial Buildings + Free Fire House)
 	var p_mine: Vector3 = GameState.get_poi_by_id("barapukuria")["pos"] as Vector3
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x - 10.0, p_mine.z - 6.0), 17.0, "footprint", 10.0, Vector2(16.0, 16.0))
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x + 12.0, p_mine.z + 8.0), 17.0, "footprint", -80.0, Vector2(16.0, 16.0))
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x - 10.0, p_mine.z - 6.0), 17.0, "footprint", 10.0, Vector2(16.0, 16.0), "box")
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x + 12.0, p_mine.z + 8.0), 17.0, "footprint", -80.0, Vector2(16.0, 16.0), "box")
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_mine.x + 10.0, p_mine.z - 16.0), 6.8, "height", 180.0, Vector2(11.0, 11.0))
 
 	# 6. স্বপ্নপুরী পার্ক (East: Colorful Houses + Free Fire Cabins)
 	var p_swapna: Vector3 = GameState.get_poi_by_id("swapnapuri")["pos"] as Vector3
-	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_swapna.x, p_swapna.z), 25.0, "footprint", -40.0, Vector2(24.0, 11.0))
+	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_swapna.x, p_swapna.z), 25.0, "footprint", -40.0, Vector2(24.0, 11.0), "box")
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_swapna.x - 16.0, p_swapna.z + 12.0), 6.8, "height", 60.0, Vector2(11.0, 11.0))
 
 	# 7. গোড়-এ-শহীদ বড়মাঠ ও রেলস্টেশন (SW: Station Building + Eidgah Wall + Houses)
 	var p_boro: Vector3 = GameState.get_poi_by_id("boromath")["pos"] as Vector3
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_boro.x + 14.0, p_boro.z), 24.0, "footprint", -90.0, Vector2(22.0, 20.0))
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_boro.x + 14.0, p_boro.z), 24.0, "footprint", -90.0, Vector2(22.0, 20.0), "box")
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_boro.x - 14.0, p_boro.z + 14.0), 6.8, "height", 20.0, Vector2(11.0, 11.0))
 
 	# 8. পুনর্ভবা ব্রিজ ও পোস্ট (Chokepoint Outpost)
 	var p_bridge: Vector3 = GameState.get_poi_by_id("punarbhaba")["pos"] as Vector3
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_bridge.x, p_bridge.z), 6.8, "height", 0.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_bridge.x + 15.0, p_bridge.z + 10.0), 16.0, "footprint", 130.0, Vector2(15.0, 15.0))
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_bridge.x + 15.0, p_bridge.z + 10.0), 16.0, "footprint", 130.0, Vector2(15.0, 15.0), "box")
 
 	# 9. দিনাজপুর লিচু বাগান (South Village & Orchard)
 	var p_litchi: Vector3 = GameState.get_poi_by_id("litchibagan")["pos"] as Vector3
@@ -345,8 +379,7 @@ func _build_dinajpur_glb_compounds() -> void:
 	# Extra scattered rural Free Fire village houses on hills across the island!
 	for v_xz: Vector2 in [
 		Vector2(-42.0, -45.0), Vector2(48.0, -52.0),
-		Vector2(-46.0, 52.0), Vector2(46.0, 44.0),
-		Vector2(0.0, -92.0), Vector2(-128.0, -28.0)
+		Vector2(-46.0, 52.0), Vector2(46.0, 44.0)
 	]:
 		_place_glb_building("res://assets/models/free_fire_house.glb", v_xz, 6.6, "height", v_xz.x * 2.5, Vector2(10.5, 10.5))
 
@@ -363,8 +396,9 @@ func _build_kantajew_shrine_accent(origin: Vector3) -> void:
 func _scatter_palm_trees() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 20260889
+	var clean_palm_ps: PackedScene = load(CLEAN_PALM_PATH) as PackedScene if ResourceLoader.exists(CLEAN_PALM_PATH) else null
 
-	for _i: int in range(44):
+	for _i: int in range(28):
 		var tx: float = rng.randf_range(-148.0, 148.0)
 		var tz: float = rng.randf_range(-148.0, 148.0)
 		var th: float = get_ground_height(tx, tz)
@@ -380,14 +414,26 @@ func _scatter_palm_trees() -> void:
 		if too_close:
 			continue
 
-		var palm: Node3D = GlbAssetLoader.spawn_model(
-			"res://assets/models/single_palm.glb",
-			rng.randf_range(9.0, 12.5),
-			"height",
-			false,
-			false,
-			"31"
-		)
+		var palm_h: float = rng.randf_range(9.0, 12.5)
+		var palm: Node3D = null
+		if clean_palm_ps != null:
+			palm = clean_palm_ps.instantiate() as Node3D
+			if palm != null:
+				palm.scale = Vector3.ONE * palm_h
+				for p_child: Node in palm.get_children():
+					if p_child is GeometryInstance3D:
+						(p_child as GeometryInstance3D).visibility_range_end = 105.0
+		else:
+			palm = GlbAssetLoader.spawn_model(
+				"res://assets/models/single_palm.glb",
+				palm_h,
+				"height",
+				false,
+				false,
+				"31",
+				"none",
+				105.0
+			)
 		if palm != null:
 			palm.position = Vector3(tx, th - 0.15, tz)
 			palm.rotation_degrees.y = rng.randf_range(0.0, 360.0)
@@ -414,6 +460,7 @@ func _build_poi_sky_markers() -> void:
 		lbl.outline_size = 12
 		lbl.modulate = (poi["color"] as Color).lightened(0.35)
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.visibility_range_end = 185.0
 		lbl.position = pos + Vector3(0.0, 22.0, 0.0)
 		add_child(lbl)
 
@@ -468,6 +515,7 @@ func _add_solid_box(pos: Vector3, size: Vector3, mat: StandardMaterial3D, rot_y_
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation_degrees.y = rot_y_deg
+	mi.visibility_range_end = 165.0
 	if not cast_shad:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)

@@ -8,10 +8,16 @@ var player_ref: Node3D
 var safe_zone_ref: SafeZone
 var show_full_map: bool = false
 var highlight_poi_id: String = ""
+var _redraw_accum: float = 0.0
 
 
-func _process(_delta: float) -> void:
-	queue_redraw()
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_redraw_accum += delta
+	if _redraw_accum >= 0.10:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:

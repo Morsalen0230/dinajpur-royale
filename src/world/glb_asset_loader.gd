@@ -6,6 +6,7 @@ extends RefCounted
 static var _packed_cache: Dictionary = {}
 static var _trimesh_cache: Dictionary = {}
 static var _clean_weapon_meshes: Dictionary = {}
+static var _prebaked_ak_ps: PackedScene = null
 
 
 static func instantiate_raw(res_path: String) -> Node3D:
@@ -44,7 +45,9 @@ static func spawn_model(
 	fit_mode: String = "height",
 	with_collision: bool = true,
 	cast_shadows: bool = true,
-	keep_mesh_substring: String = ""
+	keep_mesh_substring: String = "",
+	collider_mode: String = "trimesh",
+	cull_distance: float = 0.0
 ) -> Node3D:
 	var raw_inst: Node3D = instantiate_raw(res_path)
 	if raw_inst == null:
@@ -58,6 +61,7 @@ static func spawn_model(
 	wrapper.add_child(raw_inst)
 
 	var bounds: AABB = compute_combined_aabb(raw_inst)
+	var applied_scale: float = 1.0
 	if bounds.size.length() > 0.0001:
 		var ref_dim: float = bounds.size.y
 		if fit_mode == "footprint":
@@ -67,6 +71,7 @@ static func spawn_model(
 
 		if ref_dim > 0.0001:
 			var s: float = target_metric / ref_dim
+			applied_scale = s
 			raw_inst.scale = raw_inst.scale * s
 			var cx: float = (bounds.position.x + bounds.size.x * 0.5) * s
 			var cz: float = (bounds.position.z + bounds.size.z * 0.5) * s
@@ -77,9 +82,20 @@ static func spawn_model(
 	collect_meshes(raw_inst, meshes)
 	for mi: MeshInstance3D in meshes:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if cull_distance > 0.0 and mi.mesh != null:
+			var rel_xf: Transform3D = raw_inst.transform * get_relative_transform(mi, raw_inst)
+			var approx_size: float = mi.mesh.get_aabb().get_longest_axis_size() * rel_xf.basis.get_scale().length() * 0.577
+			if approx_size < 2.25:
+				mi.visibility_range_end = minf(38.0, cull_distance)
+			else:
+				mi.visibility_range_end = cull_distance
 
-	if with_collision:
-		attach_trimesh_static_body(wrapper, raw_inst, meshes)
+	if with_collision and collider_mode != "none":
+		if collider_mode == "box":
+			var final_size: Vector3 = bounds.size * applied_scale
+			attach_box_static_body(wrapper, final_size)
+		else:
+			attach_trimesh_static_body(wrapper, raw_inst, meshes)
 
 	return wrapper
 
@@ -99,6 +115,15 @@ static func _prune_unwanted_meshes(node: Node, sub_low: String) -> void:
 ## Spawns a clean, unskinned 3D weapon mesh (`ak47.glb`) at exact real-world meter length
 ## (`target_length = 0.92m`), stripping `ARRAY_BONES`/`ARRAY_WEIGHTS` so GLES3 renders 100% cleanly!
 static func spawn_weapon_model(res_path: String, target_length: float = 0.92) -> Node3D:
+	if res_path.ends_with("ak47.glb"):
+		if _prebaked_ak_ps == null and ResourceLoader.exists("res://assets/weapons/clean_ak47.scn"):
+			_prebaked_ak_ps = load("res://assets/weapons/clean_ak47.scn") as PackedScene
+		if _prebaked_ak_ps != null:
+			var inst: Node3D = _prebaked_ak_ps.instantiate() as Node3D
+			if inst != null:
+				inst.scale = Vector3.ONE * (target_length / 1.06)
+				return inst
+
 	if not _clean_weapon_meshes.has(res_path):
 		var raw_inst: Node3D = instantiate_raw(res_path)
 		if raw_inst == null:
@@ -153,6 +178,20 @@ static func spawn_weapon_model(res_path: String, target_length: float = 0.92) ->
 	return pivot
 
 
+static func attach_box_static_body(wrapper: Node3D, box_size: Vector3) -> void:
+	var sb: StaticBody3D = StaticBody3D.new()
+	sb.name = "GLBBoxCollider"
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+	wrapper.add_child(sb)
+	var cs: CollisionShape3D = CollisionShape3D.new()
+	var bs: BoxShape3D = BoxShape3D.new()
+	bs.size = Vector3(maxf(0.5, box_size.x * 0.92), maxf(0.5, box_size.y * 0.96), maxf(0.5, box_size.z * 0.92))
+	cs.shape = bs
+	cs.position = Vector3(0.0, bs.size.y * 0.5, 0.0)
+	sb.add_child(cs)
+
+
 static func attach_trimesh_static_body(wrapper: Node3D, model_root: Node3D, meshes: Array[MeshInstance3D]) -> void:
 	var sb: StaticBody3D = StaticBody3D.new()
 	sb.name = "GLBCollider"
@@ -162,6 +201,10 @@ static func attach_trimesh_static_body(wrapper: Node3D, model_root: Node3D, mesh
 
 	for mi: MeshInstance3D in meshes:
 		if mi.mesh == null:
+			continue
+		var full_xf: Transform3D = model_root.transform * get_relative_transform(mi, model_root)
+		var approx_sz: float = mi.mesh.get_aabb().get_longest_axis_size() * full_xf.basis.get_scale().length() * 0.577
+		if approx_sz < 1.35:
 			continue
 		var m_rid_key: String = str(mi.mesh.get_rid().get_id())
 		var shape: Shape3D = null
@@ -175,7 +218,7 @@ static func attach_trimesh_static_body(wrapper: Node3D, model_root: Node3D, mesh
 		if shape != null:
 			var cs: CollisionShape3D = CollisionShape3D.new()
 			cs.shape = shape
-			cs.transform = model_root.transform * get_relative_transform(mi, model_root)
+			cs.transform = full_xf
 			sb.add_child(cs)
 
 

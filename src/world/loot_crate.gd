@@ -23,6 +23,12 @@ func _ready() -> void:
 	monitoring = true
 	body_entered.connect(_on_body_entered)
 	_build_visual()
+	set_process(false)
+	var vis_notif: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
+	vis_notif.aabb = AABB(Vector3(-1.0, 0.0, -1.0), Vector3(2.0, 1.8, 2.0))
+	vis_notif.screen_entered.connect(func() -> void: if not collected: set_process(true))
+	vis_notif.screen_exited.connect(func() -> void: set_process(false))
+	add_child(vis_notif)
 
 
 func _process(delta: float) -> void:
@@ -57,6 +63,8 @@ func _build_visual() -> void:
 	pad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pad_inst.material_override = pad_mat
+	pad_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pad_inst.visibility_range_end = 68.0
 	add_child(pad_inst)
 
 	_visual_root = Node3D.new()
@@ -72,6 +80,10 @@ func _build_visual() -> void:
 	if loot_type in [LootType.WEAPON_AR, LootType.WEAPON_SHOTGUN, LootType.WEAPON_SNIPER]:
 		var w_glb: Node3D = GlbAssetLoader.spawn_weapon_model("res://assets/weapons/ak47.glb", 0.95)
 		if w_glb != null:
+			var w_meshes: Array[MeshInstance3D] = []
+			GlbAssetLoader.collect_meshes(w_glb, w_meshes)
+			for wmi: MeshInstance3D in w_meshes:
+				wmi.visibility_range_end = 68.0
 			_visual_root.add_child(w_glb)
 			used_glb_gun = true
 
@@ -87,6 +99,7 @@ func _build_visual() -> void:
 		box.mesh = bmesh
 		box.material_override = box_mat
 		box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		box.visibility_range_end = 68.0
 		_visual_root.add_child(box)
 
 	var lbl: Label3D = Label3D.new()
@@ -98,6 +111,7 @@ func _build_visual() -> void:
 	lbl.modulate = item_color.lightened(0.35)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = false
+	lbl.visibility_range_end = 52.0
 	lbl.position = Vector3(0.0, 1.15, 0.0)
 	add_child(lbl)
 

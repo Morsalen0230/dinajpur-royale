@@ -43,6 +43,7 @@ var _result_stats: Label
 
 var _look_touch_idx: int = -1
 var _banner_timer: float = 4.5
+var _last_crosshair_locked: bool = false
 
 
 func _ready() -> void:
@@ -91,8 +92,10 @@ func _process(delta: float) -> void:
 		else:
 			player.mobile_move_vec = Vector2.ZERO
 
-	if _crosshair_box != null:
-		_crosshair_box.queue_redraw()
+	if _crosshair_box != null and player != null:
+		if player.is_target_locked != _last_crosshair_locked:
+			_last_crosshair_locked = player.is_target_locked
+			_crosshair_box.queue_redraw()
 
 	if Input.is_action_just_pressed("toggle_map"):
 		_toggle_full_map()
@@ -134,7 +137,7 @@ func _setup_lighting_and_sky() -> void:
 	_sun.light_color = Color(1.0, 0.96, 0.88)
 	_sun.light_energy = 1.25
 	_sun.shadow_enabled = (GameState.current_quality != GameState.QualityPreset.SMOOTH)
-	_sun.directional_shadow_max_distance = 120.0
+	_sun.directional_shadow_max_distance = 48.0
 	add_child(_sun)
 
 
@@ -164,7 +167,7 @@ func _spawn_dinajpur_bots() -> void:
 	]
 	var char_ids: Array[String] = ["rocky", "tanha", "kabir", "arif"]
 	var human_count: int = maxi(1, NetworkManager.room_players.size()) if NetworkManager.is_online_mode else 1
-	var max_total: int = 12 if GameState.current_quality == GameState.QualityPreset.SMOOTH else 16
+	var max_total: int = 9 if GameState.current_quality == GameState.QualityPreset.SMOOTH else 12
 	var bot_count: int = maxi(0, mini(bot_names.size(), max_total - human_count))
 	_initial_total_players = human_count + bot_count
 

@@ -9,6 +9,8 @@ extends Node3D
 ## - `swim` in water & `death` collapse on elimination!
 
 const HERO_BASE_PATH: String = "res://assets/characters/hero_base.fbx"
+const MERGED_ANIMS_PATH: String = "res://assets/characters/merged_mixamo_anims.res"
+const CLEAN_AK47_PATH: String = "res://assets/weapons/clean_ak47.scn"
 const EXTRA_ANIMS: Dictionary = {
 	"shoot":        { "path": "res://assets/characters/anim_fire_burst.fbx",      "loop": Animation.LOOP_LINEAR, "in_place": true },
 	"run_armed":    { "path": "res://assets/characters/anim_run_forward.fbx",     "loop": Animation.LOOP_LINEAR, "in_place": true },
@@ -22,10 +24,12 @@ const EXTRA_ANIMS: Dictionary = {
 }
 
 static var _shared_anim_lib: AnimationLibrary = null
+static var _clean_ak_scene: PackedScene = null
 
 var character_id: String = "rocky"
 var using_custom_glb: bool = false
 var is_dead_state: bool = false
+var _lod_active: bool = true
 
 var _anim_player: AnimationPlayer
 var _skeleton: Skeleton3D
@@ -77,6 +81,7 @@ func setup_character(char_id: String, show_weapon: bool = true) -> void:
 	if model_inst != null:
 		using_custom_glb = true
 		model_inst.rotation_degrees.y = 180.0
+		_strip_micro_face_meshes(model_inst)
 		_body_root.add_child(model_inst)
 		_skeleton = _find_skeleton(model_inst)
 		_anim_player = _find_anim_player(model_inst)
@@ -97,6 +102,11 @@ func setup_character(char_id: String, show_weapon: bool = true) -> void:
 
 
 func _attach_merged_mixamo_library(ap: AnimationPlayer) -> void:
+	if _shared_anim_lib == null and ResourceLoader.exists(MERGED_ANIMS_PATH):
+		var prebaked: Resource = load(MERGED_ANIMS_PATH)
+		if prebaked is AnimationLibrary:
+			_shared_anim_lib = prebaked as AnimationLibrary
+
 	if _shared_anim_lib == null:
 		_shared_anim_lib = AnimationLibrary.new()
 
@@ -271,8 +281,18 @@ func _attach_weapon_rig() -> void:
 	_gun_holder.position = Vector3(0.06, 1.34, -0.34)
 	add_child(_gun_holder)
 
-	var ak_model: Node3D = GlbAssetLoader.spawn_weapon_model("res://assets/weapons/ak47.glb", 1.06)
+	var ak_model: Node3D = null
+	if _clean_ak_scene == null and ResourceLoader.exists(CLEAN_AK47_PATH):
+		_clean_ak_scene = load(CLEAN_AK47_PATH) as PackedScene
+	if _clean_ak_scene != null:
+		ak_model = _clean_ak_scene.instantiate() as Node3D
+	else:
+		ak_model = GlbAssetLoader.spawn_weapon_model("res://assets/weapons/ak47.glb", 1.06)
 	if ak_model != null:
+		var ak_meshes: Array[MeshInstance3D] = []
+		GlbAssetLoader.collect_meshes(ak_model, ak_meshes)
+		for ami: MeshInstance3D in ak_meshes:
+			ami.visibility_range_end = 85.0
 		_gun_holder.add_child(ak_model)
 
 	_muzzle_node = Marker3D.new()
@@ -288,7 +308,7 @@ func get_muzzle_global_pos() -> Vector3:
 
 
 func trigger_fire_recoil() -> void:
-	if is_dead_state:
+	if is_dead_state or not _lod_active:
 		return
 	_shoot_hold_timer = 0.28
 	_muzzle_timer = 0.055
@@ -329,6 +349,10 @@ func trigger_hard_landing() -> void:
 
 func play_death_animation() -> float:
 	is_dead_state = true
+	_lod_active = true
+	visible = true
+	if _anim_player != null:
+		_anim_player.active = true
 	_reload_anim_timer = 0.0
 	_landing_anim_timer = 0.0
 	set_parachute_visible(false)
@@ -355,6 +379,44 @@ func set_skill_vfx_active(active: bool) -> void:
 		_skill_vfx_node.visible = active
 
 
+func set_rig_lod_active(active: bool) -> void:
+	if _lod_active == active:
+		return
+	_lod_active = active
+	if not is_dead_state:
+		visible = active
+		if _anim_player != null:
+			_anim_player.active = active
+
+
+func set_shadow_casting(enabled: bool) -> void:
+	if _body_root == null:
+		return
+	var meshes: Array[MeshInstance3D] = []
+	GlbAssetLoader.collect_meshes(_body_root, meshes)
+	for mi: MeshInstance3D in meshes:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if enabled else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _strip_micro_face_meshes(node: Node) -> void:
+	for c: Node in node.get_children():
+		_strip_micro_face_meshes(c)
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		var nm: String = String(mi.name)
+		if "Caruncula" in nm or "Teeth" in nm or "BrowsLashes" in nm:
+			if mi.get_parent() != null:
+				mi.get_parent().remove_child(mi)
+			mi.free()
+		elif "Eyes" in nm:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 28.0
+		else:
+			mi.visibility_range_end = 125.0
+			if GameState.current_quality == GameState.QualityPreset.SMOOTH:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func update_animation(
 	delta: float,
 	move_speed: float,
@@ -371,6 +433,8 @@ func update_animation(
 			_muzzle_flash_mesh.visible = false
 
 	if is_dead_state:
+		return
+	if not _lod_active and not skydiving:
 		return
 
 	if _shoot_hold_timer > 0.0:

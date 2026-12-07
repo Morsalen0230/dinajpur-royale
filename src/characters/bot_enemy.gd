@@ -21,6 +21,8 @@ var character_id: String = "rocky"
 var rig: CharacterRig
 var safe_zone_ref: SafeZone
 var _hp_label: Label3D
+var _is_on_screen: bool = false
+var _far_step_accum: float = 0.0
 
 var _target_combatant: Node3D = null
 var _roam_goal: Vector3 = Vector3.ZERO
@@ -66,6 +68,7 @@ func _ready() -> void:
 	rig = CharacterRig.new()
 	add_child(rig)
 	rig.setup_character(character_id)
+	rig.set_shadow_casting(false)
 
 	_hp_label = Label3D.new()
 	_hp_label.text = display_name
@@ -75,8 +78,15 @@ func _ready() -> void:
 	_hp_label.outline_size = 8
 	_hp_label.modulate = Color(1.0, 0.42, 0.36)
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_hp_label.visibility_range_end = 52.0
 	_hp_label.position = Vector3(0.0, 2.15, 0.0)
 	add_child(_hp_label)
+
+	var vis_notif: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
+	vis_notif.aabb = AABB(Vector3(-0.8, 0.0, -0.8), Vector3(1.6, 2.3, 1.6))
+	vis_notif.screen_entered.connect(func() -> void: _is_on_screen = true)
+	vis_notif.screen_exited.connect(func() -> void: _is_on_screen = false)
+	add_child(vis_notif)
 
 	_think_timer = _rng.randf_range(0.1, 0.9)
 
@@ -85,11 +95,26 @@ func _physics_process(delta: float) -> void:
 	if not is_alive:
 		return
 
+	var player_node: Node3D = get_tree().get_first_node_in_group("player") as Node3D
+	var dist_to_player: float = global_position.distance_to(player_node.global_position) if player_node != null else 0.0
+	var anim_lod_on: bool = _is_on_screen and dist_to_player < 92.0
+	if rig != null:
+		rig.set_rig_lod_active(anim_lod_on)
+
 	if is_remote_puppet:
 		global_position = global_position.lerp(_net_target_pos, minf(1.0, delta * 12.0))
 		rotation.y = lerp_angle(rotation.y, _net_target_yaw, minf(1.0, delta * 12.0))
-		rig.update_animation(delta, _net_spd, true, false, false, false)
+		if anim_lod_on:
+			rig.update_animation(delta, _net_spd, true, false, false, false)
 		return
+
+	# Throttle physics for far/off-screen bots to save 75% CPU!
+	if not anim_lod_on and dist_to_player > 78.0 and _target_combatant == null:
+		_far_step_accum += delta
+		if _far_step_accum < 0.08:
+			return
+		delta = _far_step_accum
+		_far_step_accum = 0.0
 
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
@@ -144,11 +169,12 @@ func _physics_process(delta: float) -> void:
 	if is_on_wall() and is_on_floor():
 		velocity.y = 5.8
 
-	var in_water: bool = false
-	var p_match: Node = get_parent()
-	if p_match != null and p_match.get("map_node") != null:
-		in_water = global_position.y <= float(p_match.get("map_node").get("water_level_y")) + 0.22
-	rig.update_animation(delta, Vector2(velocity.x, velocity.z).length(), is_on_floor(), false, false, in_water)
+	if anim_lod_on:
+		var in_water: bool = false
+		var p_match: Node = get_parent()
+		if p_match != null and p_match.get("map_node") != null:
+			in_water = global_position.y <= float(p_match.get("map_node").get("water_level_y")) + 0.22
+		rig.update_animation(delta, Vector2(velocity.x, velocity.z).length(), is_on_floor(), false, false, in_water)
 
 
 func _evaluate_ai_goal() -> void:

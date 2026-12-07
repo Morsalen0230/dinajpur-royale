@@ -228,6 +228,8 @@ var discovered_glb_files: Array[String] = []
 func _ready() -> void:
 	_setup_ui_font()
 	_setup_input_actions()
+	if OS.has_feature("web"):
+		current_quality = QualityPreset.SMOOTH
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		current_quality = QualityPreset.SMOOTH
 		force_mobile_hud = true

@@ -60,6 +60,7 @@ var mobile_sprinting: bool = false
 # Aim-assist status exposed to HUD crosshair
 var is_target_locked: bool = false
 var _locked_aim_point: Vector3 = Vector3.ZERO
+var _aim_check_accum: float = 0.0
 
 var rig: CharacterRig
 var camera_pivot: Node3D
@@ -131,7 +132,10 @@ func _physics_process(delta: float) -> void:
 
 	_update_timers_and_skills(delta)
 	_handle_keyboard_shortcuts()
-	_update_aim_target_check()
+	_aim_check_accum += delta
+	if _aim_check_accum >= 0.075:
+		_aim_check_accum = 0.0
+		_update_aim_target_check()
 
 	# Smooth camera FOV for scope ADS
 	if camera != null:
