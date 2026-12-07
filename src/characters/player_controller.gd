@@ -63,6 +63,8 @@ var _locked_aim_point: Vector3 = Vector3.ZERO
 var _aim_check_accum: float = 0.0
 
 var rig: CharacterRig
+var _col_shape: CollisionShape3D
+var _cap_shape: CapsuleShape3D
 var camera_pivot: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
@@ -158,6 +160,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = world_dir.x * 14.0
 		velocity.z = world_dir.z * 14.0
 		move_and_slide()
+	if is_on_wall() and is_on_floor() and world_dir.length_squared() > 0.01:
+		_try_step_up_ledge(world_dir.normalized(), delta)
 		if is_on_floor() or global_position.y <= -2.0:
 			is_skydiving = false
 			rig.set_parachute_visible(false)
@@ -180,6 +184,7 @@ func _physics_process(delta: float) -> void:
 		_last_air_vy = 0.0
 		if Input.is_action_just_pressed("jump"):
 			is_crouching = false
+			_sync_capsule_crouch()
 			velocity.y = JUMP_VELOCITY
 
 	var sprinting: bool = (Input.is_action_pressed("sprint") or mobile_sprinting or mobile_move_vec.y < -0.78) and not is_crouching and not is_scoped
@@ -206,6 +211,8 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, 26.0 * delta)
 
 	move_and_slide()
+	if is_on_wall() and is_on_floor() and world_dir.length_squared() > 0.01:
+		_try_step_up_ledge(world_dir.normalized(), delta)
 
 	# Firing (PC Left Mouse when captured OR Mobile Fire button)
 	var wants_fire: bool = mobile_firing or (Input.is_action_pressed("fire") and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED)
@@ -326,11 +333,42 @@ func toggle_crouch() -> void:
 	if is_skydiving:
 		return
 	is_crouching = not is_crouching
+	_sync_capsule_crouch()
+
+
+func _sync_capsule_crouch() -> void:
+	if _cap_shape == null or _col_shape == null:
+		return
+	if is_crouching:
+		_cap_shape.height = 1.06
+		_col_shape.position.y = 0.53
+	else:
+		_cap_shape.height = 1.56
+		_col_shape.position.y = 0.78
+
+
+## Smoothly steps over 0.05m..0.52m doorway thresholds, porch steps, plinths, and stairs!
+func _try_step_up_ledge(move_n: Vector3, _delta: float) -> void:
+	var max_step_h: float = 0.52
+	var up_Motion: Vector3 = Vector3(0.0, max_step_h, 0.0)
+	if test_move(global_transform, up_Motion):
+		return
+	var raised_xf: Transform3D = global_transform.translated(up_Motion)
+	var fwd_Motion: Vector3 = move_n * 0.34
+	if test_move(raised_xf, fwd_Motion):
+		return
+	var forward_xf: Transform3D = raised_xf.translated(fwd_Motion)
+	var down_col: KinematicCollision3D = KinematicCollision3D.new()
+	if test_move(forward_xf, Vector3(0.0, -max_step_h, 0.0), down_col):
+		global_position = forward_xf.origin + down_col.get_travel()
+	else:
+		global_position = forward_xf.origin - Vector3(0.0, max_step_h * 0.5, 0.0)
 
 
 func trigger_jump() -> void:
 	if is_alive and not is_skydiving and is_on_floor():
 		is_crouching = false
+		_sync_capsule_crouch()
 		velocity.y = JUMP_VELOCITY
 
 
@@ -594,23 +632,23 @@ func _apply_weapon_visual() -> void:
 
 
 func _build_collider_and_camera() -> void:
-	var col: CollisionShape3D = CollisionShape3D.new()
-	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.38
-	cap.height = 1.78
-	col.shape = cap
-	col.position = Vector3(0.0, 0.89, 0.0)
-	add_child(col)
+	_col_shape = CollisionShape3D.new()
+	_cap_shape = CapsuleShape3D.new()
+	_cap_shape.radius = 0.27
+	_cap_shape.height = 1.56
+	_col_shape.shape = _cap_shape
+	_col_shape.position = Vector3(0.0, 0.78, 0.0)
+	add_child(_col_shape)
 
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(0.0, 1.58, 0.0)
+	camera_pivot.position = Vector3(0.0, 1.48, 0.0)
 	camera_pivot.rotation.x = _pitch
 	add_child(camera_pivot)
 
 	spring_arm = SpringArm3D.new()
-	spring_arm.spring_length = 3.65
+	spring_arm.spring_length = 3.45
 	spring_arm.collision_mask = 1
-	spring_arm.position = Vector3(0.56, 0.14, 0.0)
+	spring_arm.position = Vector3(0.50, 0.14, 0.0)
 	camera_pivot.add_child(spring_arm)
 
 	camera = Camera3D.new()

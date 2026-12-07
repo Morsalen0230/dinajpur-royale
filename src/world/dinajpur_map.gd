@@ -15,11 +15,11 @@ const CLEAN_TERRAIN_PATH: String = "res://assets/models/clean_terrain.scn"
 const TERRAIN_HEIGHTS_PATH: String = "res://assets/models/terrain_heights.bin"
 const CLEAN_PALM_PATH: String = "res://assets/models/clean_palm.scn"
 const PREBAKED_BUILDINGS: Dictionary = {
-	"res://assets/models/clock_tower.glb":     { "scn": "res://assets/models/clean_clock_tower.scn", "ref": 46.0 },
-	"res://assets/models/free_fire_house.glb": { "scn": "res://assets/models/clean_ff_house.scn",    "ref": 6.8 },
-	"res://assets/models/motel_building.glb":  { "scn": "res://assets/models/clean_motel.scn",       "ref": 24.0 },
-	"res://assets/models/abandoned_store.glb": { "scn": "res://assets/models/clean_store.scn",       "ref": 17.0 },
-	"res://assets/models/colorful_houses.glb": { "scn": "res://assets/models/clean_colorful.scn",    "ref": 28.0 }
+	"res://assets/models/clock_tower.glb":     { "scn": "res://assets/models/clean_clock_tower.scn", "ref": 78.0 },
+	"res://assets/models/free_fire_house.glb": { "scn": "res://assets/models/clean_ff_house.scn",    "ref": 11.2 },
+	"res://assets/models/motel_building.glb":  { "scn": "res://assets/models/clean_motel.scn",       "ref": 8.6 },
+	"res://assets/models/abandoned_store.glb": { "scn": "res://assets/models/clean_store.scn",       "ref": 23.0 },
+	"res://assets/models/colorful_houses.glb": { "scn": "res://assets/models/clean_colorful.scn",    "ref": 40.0 }
 }
 
 static var _building_scn_cache: Dictionary = {}
@@ -309,17 +309,17 @@ func _place_glb_building(
 			max_h = maxf(max_h, ch)
 
 	var base_y: float = dry_pt.y
-	if plinth_size.length_squared() > 1.0:
-		var pad_h: float = clampf((base_y - min_h) + 0.65, 0.5, 4.2)
+	if plinth_size.length_squared() > 1.0 and (base_y - min_h) > 0.25:
+		var pad_h: float = clampf((base_y - min_h) + 0.45, 0.4, 3.8)
 		_add_solid_box(
-			Vector3(dry_pt.x, base_y - pad_h * 0.5 + 0.02, dry_pt.z),
+			Vector3(dry_pt.x, base_y - pad_h * 0.5 - 0.04, dry_pt.z),
 			Vector3(plinth_size.x, pad_h, plinth_size.y),
 			_get_mat("stone_plinth", Color(0.42, 0.40, 0.36), 0.92),
 			rot_y_deg,
 			false
 		)
 
-	bnode.position = Vector3(dry_pt.x, base_y + 0.05, dry_pt.z)
+	bnode.position = Vector3(dry_pt.x, base_y - 0.03, dry_pt.z)
 	bnode.rotation_degrees.y = rot_y_deg
 	add_child(bnode)
 	return bnode.position
@@ -359,60 +359,60 @@ func _instantiate_fast_building(res_path: String, target_metric: float, fit_mode
 func _build_dinajpur_glb_compounds() -> void:
 	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Authentic Free Fire Clock Tower + Kantajew Shrine!)
 	var p_kantajew: Vector3 = GameState.get_poi_by_id("kantajew")["pos"] as Vector3
-	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 46.0, "footprint", 0.0, Vector2(38.0, 38.0), "trimesh", 240.0)
-	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 24.0, p_kantajew.z + 16.0, 0.0))
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 26.0, p_kantajew.z - 14.0), 6.8, "height", -35.0, Vector2(11.0, 11.0))
+	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 78.0, "footprint", 0.0, Vector2(58.0, 68.0), "trimesh", 250.0)
+	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 36.0, p_kantajew.z + 26.0, 0.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 38.0, p_kantajew.z - 22.0), 11.2, "height", -35.0, Vector2(18.0, 18.0))
 
 	# 2. দিনাজপুর রাজবাড়ী (NW: Grand Colorful Palace Row + Free Fire Houses)
 	var p_rajbari: Vector3 = GameState.get_poi_by_id("rajbari")["pos"] as Vector3
-	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_rajbari.x, p_rajbari.z), 28.0, "footprint", 20.0, Vector2(26.0, 12.0), "box")
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_rajbari.x - 18.0, p_rajbari.z + 15.0), 6.8, "height", 90.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_rajbari.x + 17.0, p_rajbari.z + 14.0), 6.8, "height", -90.0, Vector2(11.0, 11.0))
+	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_rajbari.x, p_rajbari.z), 40.0, "footprint", 20.0, Vector2(36.0, 14.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_rajbari.x - 24.0, p_rajbari.z + 22.0), 11.2, "height", 90.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_rajbari.x + 24.0, p_rajbari.z + 20.0), 11.2, "height", -90.0, Vector2(18.0, 18.0))
 
 	# 3. রামসাগর দীঘি (SE: Free Fire Lakeside Houses)
 	var p_ramsagar: Vector3 = GameState.get_poi_by_id("ramsagar")["pos"] as Vector3
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x - 10.0, p_ramsagar.z - 8.0), 6.8, "height", 15.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x + 12.0, p_ramsagar.z + 8.0), 6.8, "height", -140.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_ramsagar.x + 2.0, p_ramsagar.z - 20.0), 15.0, "footprint", 0.0, Vector2(14.0, 14.0), "box")
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x - 16.0, p_ramsagar.z - 12.0), 11.2, "height", 15.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x + 18.0, p_ramsagar.z + 14.0), 11.2, "height", -140.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_ramsagar.x + 2.0, p_ramsagar.z - 32.0), 22.0, "footprint", 0.0, Vector2(19.0, 19.0))
 
 	# 4. হাজী দানেশ বিশ্ববিদ্যালয় - HSTU (West: Twin 2-Story Academic Motel Buildings + Hostel)
 	var p_hstu: Vector3 = GameState.get_poi_by_id("hstu")["pos"] as Vector3
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x - 10.0, p_hstu.z - 8.0), 24.0, "footprint", 0.0, Vector2(20.0, 22.0), "box")
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x + 15.0, p_hstu.z + 12.0), 24.0, "footprint", 90.0, Vector2(22.0, 20.0), "box")
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_hstu.x - 14.0, p_hstu.z + 14.0), 6.8, "height", 45.0, Vector2(11.0, 11.0))
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x - 16.0, p_hstu.z - 14.0), 8.6, "height", 0.0, Vector2(36.0, 42.0))
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x + 24.0, p_hstu.z + 20.0), 8.6, "height", 90.0, Vector2(42.0, 36.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_hstu.x - 22.0, p_hstu.z + 24.0), 11.2, "height", 45.0, Vector2(18.0, 18.0))
 
 	# 5. বড়পুকুরিয়া কয়লাখনি (NE: Abandoned Industrial Buildings + Free Fire House)
 	var p_mine: Vector3 = GameState.get_poi_by_id("barapukuria")["pos"] as Vector3
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x - 10.0, p_mine.z - 6.0), 17.0, "footprint", 10.0, Vector2(16.0, 16.0), "box")
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x + 12.0, p_mine.z + 8.0), 17.0, "footprint", -80.0, Vector2(16.0, 16.0), "box")
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_mine.x + 10.0, p_mine.z - 16.0), 6.8, "height", 180.0, Vector2(11.0, 11.0))
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x - 15.0, p_mine.z - 10.0), 23.0, "footprint", 10.0, Vector2(20.0, 20.0))
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_mine.x + 18.0, p_mine.z + 14.0), 23.0, "footprint", -80.0, Vector2(20.0, 20.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_mine.x + 14.0, p_mine.z - 26.0), 11.2, "height", 180.0, Vector2(18.0, 18.0))
 
 	# 6. স্বপ্নপুরী পার্ক (East: Colorful Houses + Free Fire Cabins)
 	var p_swapna: Vector3 = GameState.get_poi_by_id("swapnapuri")["pos"] as Vector3
-	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_swapna.x, p_swapna.z), 25.0, "footprint", -40.0, Vector2(24.0, 11.0), "box")
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_swapna.x - 16.0, p_swapna.z + 12.0), 6.8, "height", 60.0, Vector2(11.0, 11.0))
+	_place_glb_building("res://assets/models/colorful_houses.glb", Vector2(p_swapna.x, p_swapna.z), 38.0, "footprint", -40.0, Vector2(34.0, 13.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_swapna.x - 24.0, p_swapna.z + 20.0), 11.2, "height", 60.0, Vector2(18.0, 18.0))
 
-	# 7. গোড়-এ-শহীদ বড়মাঠ ও রেলস্টেশন (SW: Station Building + Eidgah Wall + Houses)
+	# 7. গোড়-এ-শহীদ বড়মাঠ ও রেলস্টেশন (SW: Station Building + Houses)
 	var p_boro: Vector3 = GameState.get_poi_by_id("boromath")["pos"] as Vector3
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_boro.x + 14.0, p_boro.z), 24.0, "footprint", -90.0, Vector2(22.0, 20.0), "box")
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_boro.x - 14.0, p_boro.z + 14.0), 6.8, "height", 20.0, Vector2(11.0, 11.0))
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_boro.x + 22.0, p_boro.z), 8.6, "height", -90.0, Vector2(42.0, 36.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_boro.x - 22.0, p_boro.z + 22.0), 11.2, "height", 20.0, Vector2(18.0, 18.0))
 
 	# 8. পুনর্ভবা ব্রিজ ও পোস্ট (Chokepoint Outpost)
 	var p_bridge: Vector3 = GameState.get_poi_by_id("punarbhaba")["pos"] as Vector3
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_bridge.x, p_bridge.z), 6.8, "height", 0.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_bridge.x + 15.0, p_bridge.z + 10.0), 16.0, "footprint", 130.0, Vector2(15.0, 15.0), "box")
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_bridge.x - 6.0, p_bridge.z - 6.0), 11.2, "height", 0.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_bridge.x + 20.0, p_bridge.z + 16.0), 22.0, "footprint", 130.0, Vector2(19.0, 19.0))
 
 	# 9. দিনাজপুর লিচু বাগান (South Village & Orchard)
 	var p_litchi: Vector3 = GameState.get_poi_by_id("litchibagan")["pos"] as Vector3
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_litchi.x - 12.0, p_litchi.z - 6.0), 6.8, "height", 35.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_litchi.x + 13.0, p_litchi.z + 8.0), 6.8, "height", -120.0, Vector2(11.0, 11.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_litchi.x - 18.0, p_litchi.z - 10.0), 11.2, "height", 35.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_litchi.x + 18.0, p_litchi.z + 12.0), 11.2, "height", -120.0, Vector2(18.0, 18.0))
 
 	# Extra scattered rural Free Fire village houses on hills across the island!
 	for v_xz: Vector2 in [
-		Vector2(-42.0, -45.0), Vector2(48.0, -52.0),
-		Vector2(-46.0, 52.0), Vector2(46.0, 44.0)
+		Vector2(-48.0, -50.0), Vector2(52.0, -56.0),
+		Vector2(-50.0, 56.0), Vector2(50.0, 48.0)
 	]:
-		_place_glb_building("res://assets/models/free_fire_house.glb", v_xz, 6.6, "height", v_xz.x * 2.5, Vector2(10.5, 10.5))
+		_place_glb_building("res://assets/models/free_fire_house.glb", v_xz, 10.8, "height", v_xz.x * 2.5, Vector2(17.5, 17.5))
 
 
 func _build_kantajew_shrine_accent(origin: Vector3) -> void:

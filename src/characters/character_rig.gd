@@ -81,6 +81,7 @@ func setup_character(char_id: String, show_weapon: bool = true) -> void:
 	if model_inst != null:
 		using_custom_glb = true
 		model_inst.rotation_degrees.y = 180.0
+		model_inst.scale = Vector3.ONE * 0.90
 		_strip_micro_face_meshes(model_inst)
 		_body_root.add_child(model_inst)
 		_skeleton = _find_skeleton(model_inst)
@@ -137,18 +138,16 @@ func _attach_merged_mixamo_library(ap: AnimationPlayer) -> void:
 			temp_node.free()
 
 		# 1. Build clean upright Unarmed Idle (`0.0 .. 0.22s` of Start Walking)
-		#    AND steady upright Unarmed Walk loop (`1.25s .. 2.85s` of Start Walking — skipping standstill start!)
+		#    AND 100% SEAMLESS C1-continuous Unarmed Walk loop (`1.65s .. 2.55s` steady stride + 0.30s Hermite closure = 1.20s)!
 		if _shared_anim_lib.has_animation("walk_raw"):
 			var wraw: Animation = _shared_anim_lib.get_animation("walk_raw")
 			var unarmed_idle: Animation = _crop_animation_segment(wraw, 0.0, 0.22, Animation.LOOP_PINGPONG)
 			_shared_anim_lib.add_animation("idle_unarmed", unarmed_idle)
 
-			var clean_walk: Animation = _crop_animation_segment(wraw, 1.25, minf(2.85, wraw.length), Animation.LOOP_LINEAR)
-			_make_hips_in_place(clean_walk)
+			var clean_walk: Animation = _build_seamless_walk_loop(wraw)
 			_shared_anim_lib.add_animation("walk_unarmed", clean_walk)
 
-			# 2. Build 100% upright Unarmed Fist-Sprint (`sprint_unarmed`):
-			#    Fast `run_armed` lower-body stride + upright `clean_walk` upper-body swinging arms!
+			# 2. Build 100% upright, phase-locked Unarmed Fist-Sprint (`sprint_unarmed`):
 			if _shared_anim_lib.has_animation("run_armed"):
 				var r_armed: Animation = _shared_anim_lib.get_animation("run_armed")
 				var fist_sprint: Animation = _build_unarmed_sprint(r_armed, clean_walk)
@@ -165,6 +164,126 @@ func _attach_merged_mixamo_library(ap: AnimationPlayer) -> void:
 	for lib_name: StringName in ap.get_animation_library_list():
 		ap.remove_animation_library(lib_name)
 	ap.add_animation_library("", _shared_anim_lib)
+
+
+## Builds a 100% seamless, zero-hitch 1.20s walk cycle from the pure steady-state window
+## `[1.65s .. 2.55s]` (3/4 cycle: M2 -> LeftStep -> M1 -> RightStep) of `Start Walking`,
+## closing the final 1/4 cycle `[0.90s .. 1.20s]` back into `1.65s` with C1 Hermite continuity!
+static func _build_seamless_walk_loop(src: Animation) -> Animation:
+	var t0: float = 1.65
+	var t1: float = minf(2.55, src.length - 0.06)
+	var raw_span: float = t1 - t0 # 0.90s (3/4 stride)
+	var bridge_dur: float = 0.30  # 0.30s (final 1/4 stride closing B -> M2)
+	var total_len: float = raw_span + bridge_dur # 1.20s exact 2-step cycle
+
+	var out: Animation = Animation.new()
+	out.length = total_len
+	out.loop_mode = Animation.LOOP_LINEAR
+
+	var dt_eps: float = 0.04
+	var sample_steps_raw: int = 18
+	var sample_steps_bridge: int = 8
+
+	for ti: int in range(src.get_track_count()):
+		var ttype: Animation.TrackType = src.track_get_type(ti)
+		if not (ttype in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]):
+			continue
+		var pstr: String = String(src.track_get_path(ti))
+		var is_hips_pos: bool = (ttype == Animation.TYPE_POSITION_3D and "Hips" in pstr)
+
+		var dst_t: int = out.add_track(ttype)
+		out.track_set_path(dst_t, src.track_get_path(ti))
+		out.track_set_interpolation_type(dst_t, Animation.INTERPOLATION_LINEAR)
+
+		if ttype == Animation.TYPE_POSITION_3D:
+			var p_start: Vector3 = src.position_track_interpolate(ti, t0)
+			var fixed_x: float = p_start.x
+			var fixed_z: float = p_start.z
+			for s: int in range(sample_steps_raw + 1):
+				var u: float = float(s) / float(sample_steps_raw)
+				var stime: float = t0 + u * raw_span
+				var pv: Vector3 = src.position_track_interpolate(ti, stime)
+				if is_hips_pos:
+					pv = Vector3(fixed_x, pv.y, fixed_z)
+				out.position_track_insert_key(dst_t, u * raw_span, pv)
+
+			var pb0: Vector3 = src.position_track_interpolate(ti, t1)
+			var pb0_prev: Vector3 = src.position_track_interpolate(ti, t1 - dt_eps)
+			var pb1: Vector3 = p_start
+			var pb1_next: Vector3 = src.position_track_interpolate(ti, t0 + dt_eps)
+			if is_hips_pos:
+				pb0 = Vector3(fixed_x, pb0.y, fixed_z)
+				pb0_prev = Vector3(fixed_x, pb0_prev.y, fixed_z)
+				pb1 = Vector3(fixed_x, pb1.y, fixed_z)
+				pb1_next = Vector3(fixed_x, pb1_next.y, fixed_z)
+			var m0: Vector3 = ((pb0 - pb0_prev) / dt_eps) * bridge_dur
+			var m1: Vector3 = ((pb1_next - pb1) / dt_eps) * bridge_dur
+
+			for b: int in range(1, sample_steps_bridge + 1):
+				var w: float = float(b) / float(sample_steps_bridge)
+				var w2: float = w * w
+				var w3: float = w2 * w
+				var h00: float = 2.0 * w3 - 3.0 * w2 + 1.0
+				var h10: float = w3 - 2.0 * w2 + w
+				var h01: float = -2.0 * w3 + 3.0 * w2
+				var h11: float = w3 - w2
+				var hv: Vector3 = h00 * pb0 + h10 * m0 + h01 * pb1 + h11 * m1
+				if b == sample_steps_bridge:
+					hv = pb1
+				out.position_track_insert_key(dst_t, raw_span + w * bridge_dur, hv)
+
+		elif ttype == Animation.TYPE_ROTATION_3D:
+			var q_start: Quaternion = src.rotation_track_interpolate(ti, t0).normalized()
+			var prev_q: Quaternion = q_start
+			for s: int in range(sample_steps_raw + 1):
+				var u: float = float(s) / float(sample_steps_raw)
+				var rq: Quaternion = src.rotation_track_interpolate(ti, t0 + u * raw_span).normalized()
+				if prev_q.dot(rq) < 0.0:
+					rq = -rq
+				prev_q = rq
+				out.rotation_track_insert_key(dst_t, u * raw_span, rq)
+
+			var qb0: Quaternion = prev_q
+			var qb0_prev: Quaternion = src.rotation_track_interpolate(ti, t1 - dt_eps).normalized()
+			if qb0.dot(qb0_prev) < 0.0:
+				qb0_prev = -qb0_prev
+			var qb1: Quaternion = q_start
+			if qb0.dot(qb1) < 0.0:
+				qb1 = -qb1
+			var qb1_next: Quaternion = src.rotation_track_interpolate(ti, t0 + dt_eps).normalized()
+			if qb1.dot(qb1_next) < 0.0:
+				qb1_next = -qb1_next
+
+			# C1 quaternion Hermite via tangent control points!
+			var scale_tan: float = bridge_dur / (3.0 * dt_eps)
+			var c0: Quaternion = (qb0 + (qb0 - qb0_prev) * scale_tan).normalized()
+			var c1: Quaternion = (qb1 - (qb1_next - qb1) * scale_tan).normalized()
+			if qb0.dot(c0) < 0.0:
+				c0 = -c0
+			if qb1.dot(c1) < 0.0:
+				c1 = -c1
+
+			for b: int in range(1, sample_steps_bridge + 1):
+				var w: float = float(b) / float(sample_steps_bridge)
+				var a0: Quaternion = qb0.slerp(c0, w)
+				var a1: Quaternion = c0.slerp(c1, w)
+				var a2: Quaternion = c1.slerp(qb1, w)
+				var b0: Quaternion = a0.slerp(a1, w)
+				var b1: Quaternion = a1.slerp(a2, w)
+				var fq: Quaternion = b0.slerp(b1, w).normalized()
+				if b == sample_steps_bridge:
+					fq = q_start
+				if prev_q.dot(fq) < 0.0:
+					fq = -fq
+				prev_q = fq
+				out.rotation_track_insert_key(dst_t, raw_span + w * bridge_dur, fq)
+
+		elif ttype == Animation.TYPE_SCALE_3D:
+			var sv: Vector3 = src.scale_track_interpolate(ti, t0)
+			out.scale_track_insert_key(dst_t, 0.0, sv)
+			out.scale_track_insert_key(dst_t, total_len, sv)
+
+	return out
 
 
 ## Crops `[t_start, t_end]` out of `src` cleanly so keys begin at t = 0.0 with exact interpolated endpoints!
@@ -237,10 +356,22 @@ static func _build_unarmed_sprint(run_legs: Animation, walk_arms: Animation) -> 
 		out.track_set_path(dti, walk_arms.track_get_path(wti))
 		out.track_set_interpolation_type(dti, walk_arms.track_get_interpolation_type(wti))
 
-		var steps: int = 12
+		var steps: int = 16
+		var prev_rq: Quaternion = Quaternion.IDENTITY
 		for s: int in range(steps + 1):
 			var frac: float = float(s) / float(steps)
-			_insert_sampled_key(walk_arms, wti, frac * walk_len, out, dti, frac * run_len)
+			# Phase shift +0.25 aligns clean_walk's LeftLeg/RightArm peak (at 0.25) with run_legs' peak (at 0.0)!
+			var w_time: float = fmod(frac + 0.25, 1.0) * walk_len
+			if s == steps:
+				w_time = 0.25 * walk_len
+			if ttype == Animation.TYPE_ROTATION_3D:
+				var rq: Quaternion = walk_arms.rotation_track_interpolate(wti, w_time).normalized()
+				if s > 0 and prev_rq.dot(rq) < 0.0:
+					rq = -rq
+				prev_rq = rq
+				out.rotation_track_insert_key(dti, frac * run_len, rq)
+			else:
+				_insert_sampled_key(walk_arms, wti, w_time, out, dti, frac * run_len)
 
 	return out
 
@@ -480,7 +611,7 @@ func update_animation(
 		if move_speed > 6.8:
 			_play_mixamo("sprint_unarmed", 1.12)
 		elif move_speed > 0.30:
-			_play_mixamo("walk_unarmed", 1.32)
+			_play_mixamo("walk_unarmed", clampf(move_speed / 4.6, 0.85, 1.22))
 		else:
 			_play_mixamo("idle_unarmed", 0.25)
 

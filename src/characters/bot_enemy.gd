@@ -59,10 +59,10 @@ func _ready() -> void:
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.38
-	cap.height = 1.78
+	cap.radius = 0.27
+	cap.height = 1.56
 	col.shape = cap
-	col.position = Vector3(0.0, 0.89, 0.0)
+	col.position = Vector3(0.0, 0.78, 0.0)
 	add_child(col)
 
 	rig = CharacterRig.new()
