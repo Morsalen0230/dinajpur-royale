@@ -249,12 +249,11 @@ body {
 						<line x1="11" y1="18.2" x2="13" y2="18.2"></line>
 					</svg>
 				</div>
-				<div class="lh-badge">Landscape Mode Recommended</div>
+				<div class="lh-badge">Landscape Only</div>
 				<h2 class="lh-title">ফোনটি আড়াআড়ি (Landscape) ঘুরিয়ে নিন</h2>
-				<p class="lh-desc">Dinajpur Royale স্মুথলি ও ফুল কন্ট্রোলে খেলার জন্য ফোনটি কাত (Rotate) করুন অথবা নিচের বাটনে ট্যাপ করুন।</p>
+				<p class="lh-desc">মোবাইলে খেলতে ফোনটি অবশ্যই আড়াআড়ি (Landscape) করতে হবে।</p>
 				<button type="button" id="lh-lock-btn" class="lh-btn-primary">ল্যান্ডস্কেপ ও ফুলস্ক্রিন চালু করুন</button>
-				<p id="lh-ios-tip" class="lh-tip">ফোনের Auto-Rotate (Rotation Lock অফ) করে ফোনটি আড়াআড়ি ধরলেই স্বয়ংক্রিয়ভাবে বড় স্ক্রিন হয়ে যাবে।</p>
-				<button type="button" id="lh-skip-btn" class="lh-btn-skip">এভাবেই খেলুন (Continue Anyway)</button>
+				<p id="lh-ios-tip" class="lh-tip">ফোনের Auto-Rotate (Rotation Lock অফ) করে ফোনটি আড়াআড়ি ধরলেই গেম চালু হবে।</p>
 			</div>
 		</div>
 
@@ -267,12 +266,9 @@ const engine = new Engine(GODOT_CONFIG);
 (function setupMobileLandscapeSuggestion() {
 	const hintEl = document.getElementById('landscape-hint');
 	const lockBtn = document.getElementById('lh-lock-btn');
-	const skipBtn = document.getElementById('lh-skip-btn');
 	const iosTip = document.getElementById('lh-ios-tip');
 	const canvasEl = document.getElementById('canvas');
 	if (!hintEl) return;
-
-	let dismissedForCurrentPortrait = false;
 
 	function isMobileOrTouchBrowser() {
 		const ua = navigator.userAgent || '';
@@ -294,11 +290,8 @@ const engine = new Engine(GODOT_CONFIG);
 			return;
 		}
 		if (isPortraitViewport()) {
-			if (!dismissedForCurrentPortrait) {
-				hintEl.classList.add('is-visible');
-			}
+			hintEl.classList.add('is-visible');
 		} else {
-			dismissedForCurrentPortrait = false;
 			if (iosTip) iosTip.style.display = 'none';
 			hintEl.classList.remove('is-visible');
 			if (canvasEl) canvasEl.focus();
@@ -329,14 +322,6 @@ const engine = new Engine(GODOT_CONFIG);
 					iosTip.style.display = 'block';
 				}
 			}, 180);
-		});
-	}
-
-	if (skipBtn) {
-		skipBtn.addEventListener('click', function () {
-			dismissedForCurrentPortrait = true;
-			hintEl.classList.remove('is-visible');
-			if (canvasEl) canvasEl.focus();
 		});
 	}
 

@@ -34,6 +34,9 @@ var _wep2_btn: Button
 var _holster_btn: Button
 var _crouch_btn: Button
 var _mob_crouch_btn: Button
+var _mob_sprint_btn: Button
+var _mob_holster_btn: Button
+var _mob_wep_btn: Button
 var _medkit_btn: Button
 var _skill_btn: Button
 var _crosshair_box: Control
@@ -283,27 +286,34 @@ func _build_battle_hud() -> void:
 	_kills_lbl = _badge_label("KILLS: 0", Color(0.18, 0.24, 0.36))
 	score_hbox.add_child(_kills_lbl)
 
-	var lobby_btn: Button = _hud_btn("Lobby", Color(0.25, 0.28, 0.36))
+	var lobby_btn: Button = _hud_btn("", Color(0.25, 0.28, 0.36))
+	lobby_btn.custom_minimum_size = Vector2(40, 34)
+	_attach_icon_to_btn(lobby_btn, "lobby", Color.WHITE, Vector2(22, 22), true)
 	lobby_btn.pressed.connect(_go_to_lobby)
 	score_hbox.add_child(lobby_btn)
 
-	_wep1_btn = _hud_btn("1: AK-Dinajpur", Color(0.22, 0.30, 0.44))
-	_wep1_btn.custom_minimum_size = Vector2(235, 38)
+	var is_mob: bool = GameState.is_mobile_controls_enabled()
+	_wep1_btn = _hud_btn("1: AK", Color(0.22, 0.30, 0.44))
+	_wep1_btn.custom_minimum_size = Vector2(145 if is_mob else 235, 34 if is_mob else 38)
+	_attach_icon_to_btn(_wep1_btn, "gun", Color(1.0, 0.85, 0.35), Vector2(20, 20), false)
 	_wep1_btn.pressed.connect(func() -> void: player.switch_weapon_slot(0))
 	tr_vbox.add_child(_wep1_btn)
 
-	_wep2_btn = _hud_btn("2: M1887 Shotgun", Color(0.16, 0.20, 0.28))
-	_wep2_btn.custom_minimum_size = Vector2(235, 36)
+	_wep2_btn = _hud_btn("2: M1887", Color(0.16, 0.20, 0.28))
+	_wep2_btn.custom_minimum_size = Vector2(145 if is_mob else 235, 32 if is_mob else 36)
+	_attach_icon_to_btn(_wep2_btn, "gun", Color(0.78, 0.86, 1.0), Vector2(20, 20), false)
 	_wep2_btn.pressed.connect(func() -> void: player.switch_weapon_slot(1))
 	tr_vbox.add_child(_wep2_btn)
 
-	_holster_btn = _hud_btn("খালি হাত / পিঠে গান [G]", Color(0.55, 0.34, 0.14))
-	_holster_btn.custom_minimum_size = Vector2(235, 34)
+	_holster_btn = _hud_btn("" if is_mob else "খালি হাত [G]", Color(0.55, 0.34, 0.14))
+	_holster_btn.custom_minimum_size = Vector2(145 if is_mob else 235, 32 if is_mob else 34)
+	_holster_btn.visible = not is_mob
 	_holster_btn.pressed.connect(func() -> void: player.toggle_gun_holster())
 	tr_vbox.add_child(_holster_btn)
 
-	_crouch_btn = _hud_btn("বসুন / কভার নিন (Sit) [C]", Color(0.18, 0.40, 0.44))
-	_crouch_btn.custom_minimum_size = Vector2(235, 34)
+	_crouch_btn = _hud_btn("" if is_mob else "বসুন [C]", Color(0.18, 0.40, 0.44))
+	_crouch_btn.custom_minimum_size = Vector2(145 if is_mob else 235, 32 if is_mob else 34)
+	_crouch_btn.visible = not is_mob
 	_crouch_btn.pressed.connect(func() -> void: player.toggle_crouch())
 	tr_vbox.add_child(_crouch_btn)
 
@@ -335,13 +345,15 @@ func _build_battle_hud() -> void:
 	quick_hbox.add_theme_constant_override("separation", 10)
 	bvbox.add_child(quick_hbox)
 
-	_medkit_btn = _hud_btn("+Medkit (2) [H]", Color(0.16, 0.56, 0.28))
+	_medkit_btn = _hud_btn(" (2)" if is_mob else "+Medkit (2) [H]", Color(0.16, 0.56, 0.28))
 	_medkit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_attach_icon_to_btn(_medkit_btn, "medkit", Color.WHITE, Vector2(20, 20), false)
 	_medkit_btn.pressed.connect(func() -> void: player.use_medkit())
 	quick_hbox.add_child(_medkit_btn)
 
-	_skill_btn = _hud_btn("* Skill Ready [E]", Color(0.78, 0.44, 0.12))
+	_skill_btn = _hud_btn("" if is_mob else "* Skill Ready [E]", Color(0.78, 0.44, 0.12))
 	_skill_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_attach_icon_to_btn(_skill_btn, "skill", Color(1.0, 0.92, 0.45), Vector2(20, 20), false)
 	_skill_btn.pressed.connect(func() -> void: player.activate_skill())
 	quick_hbox.add_child(_skill_btn)
 
@@ -375,58 +387,89 @@ func _build_battle_hud() -> void:
 
 	_joystick = TouchJoystick.new()
 	_joystick.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_joystick.offset_left = 28
-	_joystick.offset_top = -205
-	_joystick.offset_right = 200
-	_joystick.offset_bottom = -33
+	_joystick.offset_left = 26
+	_joystick.offset_top = -196
+	_joystick.offset_right = 192
+	_joystick.offset_bottom = -30
 	_mobile_layer.add_child(_joystick)
 
-	# Big Free Fire Right-Side Action Cluster
-	var fire_btn: Button = _hud_btn("FIRE", Color(0.92, 0.34, 0.12))
+	# Dedicated Left-Side Sprint Toggle Icon Button (above joystick)
+	_mob_sprint_btn = _icon_circle_btn("sprint", Color(0.18, 0.46, 0.68), Color.WHITE, Vector2(60, 60))
+	_mob_sprint_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_mob_sprint_btn.offset_left = 78
+	_mob_sprint_btn.offset_top = -268
+	_mob_sprint_btn.offset_right = 138
+	_mob_sprint_btn.offset_bottom = -208
+	_mob_sprint_btn.pressed.connect(func() -> void:
+		player.mobile_sprinting = not player.mobile_sprinting
+		_refresh_weapon_hud()
+	)
+	_mobile_layer.add_child(_mob_sprint_btn)
+
+	# Big Free Fire Right-Side Icon Action Cluster (Zero text clutter!)
+	var fire_btn: Button = _icon_circle_btn("fire", Color(0.92, 0.30, 0.10), Color.WHITE, Vector2(98, 98))
 	fire_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	fire_btn.offset_left = -212
-	fire_btn.offset_top = -188
-	fire_btn.offset_right = -104
-	fire_btn.offset_bottom = -82
+	fire_btn.offset_left = -208
+	fire_btn.offset_top = -182
+	fire_btn.offset_right = -110
+	fire_btn.offset_bottom = -84
 	fire_btn.button_down.connect(func() -> void: player.mobile_firing = true)
 	fire_btn.button_up.connect(func() -> void: player.mobile_firing = false)
 	_mobile_layer.add_child(fire_btn)
 
-	var scope_btn: Button = _hud_btn("SCOPE", Color(0.18, 0.38, 0.62))
+	var scope_btn: Button = _icon_circle_btn("scope", Color(0.18, 0.38, 0.64), Color.WHITE, Vector2(64, 64))
 	scope_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	scope_btn.offset_left = -96
-	scope_btn.offset_top = -270
-	scope_btn.offset_right = -16
-	scope_btn.offset_bottom = -212
+	scope_btn.offset_left = -88
+	scope_btn.offset_top = -274
+	scope_btn.offset_right = -24
+	scope_btn.offset_bottom = -210
 	scope_btn.pressed.connect(func() -> void: player.toggle_scope())
 	_mobile_layer.add_child(scope_btn)
 
-	var jump_btn: Button = _hud_btn("JUMP", Color(0.22, 0.48, 0.36))
+	var jump_btn: Button = _icon_circle_btn("jump", Color(0.20, 0.50, 0.36), Color.WHITE, Vector2(64, 64))
 	jump_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	jump_btn.offset_left = -92
-	jump_btn.offset_top = -196
-	jump_btn.offset_right = -14
-	jump_btn.offset_bottom = -142
+	jump_btn.offset_left = -88
+	jump_btn.offset_top = -198
+	jump_btn.offset_right = -24
+	jump_btn.offset_bottom = -134
 	jump_btn.pressed.connect(func() -> void: player.trigger_jump())
 	_mobile_layer.add_child(jump_btn)
 
-	_mob_crouch_btn = _hud_btn("SIT", Color(0.26, 0.30, 0.42))
+	_mob_crouch_btn = _icon_circle_btn("sit", Color(0.24, 0.32, 0.46), Color.WHITE, Vector2(64, 64))
 	_mob_crouch_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_mob_crouch_btn.offset_left = -92
-	_mob_crouch_btn.offset_top = -132
-	_mob_crouch_btn.offset_right = -14
-	_mob_crouch_btn.offset_bottom = -80
+	_mob_crouch_btn.offset_left = -88
+	_mob_crouch_btn.offset_top = -122
+	_mob_crouch_btn.offset_right = -24
+	_mob_crouch_btn.offset_bottom = -58
 	_mob_crouch_btn.pressed.connect(func() -> void: player.toggle_crouch())
 	_mobile_layer.add_child(_mob_crouch_btn)
 
-	var reload_btn: Button = _hud_btn("RELOAD", Color(0.42, 0.32, 0.18))
+	var reload_btn: Button = _icon_circle_btn("reload", Color(0.46, 0.34, 0.16), Color.WHITE, Vector2(60, 60))
 	reload_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	reload_btn.offset_left = -205
-	reload_btn.offset_top = -256
-	reload_btn.offset_right = -112
-	reload_btn.offset_bottom = -206
+	reload_btn.offset_left = -190
+	reload_btn.offset_top = -258
+	reload_btn.offset_right = -130
+	reload_btn.offset_bottom = -198
 	reload_btn.pressed.connect(func() -> void: player.start_reload())
 	_mobile_layer.add_child(reload_btn)
+
+	_mob_holster_btn = _icon_circle_btn("fist", Color(0.55, 0.34, 0.14), Color.WHITE, Vector2(56, 56))
+	_mob_holster_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_mob_holster_btn.offset_left = -268
+	_mob_holster_btn.offset_top = -152
+	_mob_holster_btn.offset_right = -212
+	_mob_holster_btn.offset_bottom = -96
+	_mob_holster_btn.pressed.connect(func() -> void: player.toggle_gun_holster())
+	_mobile_layer.add_child(_mob_holster_btn)
+
+	_mob_wep_btn = _icon_circle_btn("gun", Color(0.22, 0.34, 0.52), Color(1.0, 0.85, 0.30), Vector2(56, 56))
+	_mob_wep_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_mob_wep_btn.offset_left = -268
+	_mob_wep_btn.offset_top = -220
+	_mob_wep_btn.offset_right = -212
+	_mob_wep_btn.offset_bottom = -164
+	_mob_wep_btn.pressed.connect(func() -> void: player.switch_weapon_slot(1 if player.active_slot == 0 else 0))
+	_mobile_layer.add_child(_mob_wep_btn)
 
 	# 8. Fullscreen Dinajpur Bermuda Map Modal (Press M or Tap Minimap)
 	_full_map_modal = _panel(Color(0.05, 0.08, 0.14, 0.94), Color(1.0, 0.78, 0.25))
@@ -594,9 +637,13 @@ func _refresh_all_hud() -> void:
 		return
 	_hp_bar.value = player.hp
 	_armor_bar.value = player.armor
-	_hp_lbl.text = "HP %d / %d  |  Vest %d%%  |  [1/2] গান  |  [G] পিঠে গান  |  [C] বসুন/লুকান  |  [M] ম্যাপ" % [player.hp, player.max_hp, player.armor]
+	if GameState.is_mobile_controls_enabled():
+		_hp_lbl.text = "%d/%d" % [player.hp, player.max_hp]
+		_medkit_btn.text = " (%d)" % player.medkits
+	else:
+		_hp_lbl.text = "HP %d / %d  |  Vest %d%%  |  [1/2] গান  |  [G] পিঠে গান  |  [C] বসুন/লুকান  |  [M] ম্যাপ" % [player.hp, player.max_hp, player.armor]
+		_medkit_btn.text = "+Medkit (%d) [H]" % player.medkits
 	_kills_lbl.text = "KILLS: %d" % player.kills
-	_medkit_btn.text = "+Medkit (%d) [H]" % player.medkits
 	_refresh_weapon_hud()
 	_check_alive_and_victory()
 
@@ -605,32 +652,48 @@ func _refresh_weapon_hud() -> void:
 	var w0: Dictionary = GameState.weapons[player.weapon_slots[0]]
 	var w1: Dictionary = GameState.weapons[player.weapon_slots[1]]
 	var eq: bool = player.is_gun_equipped
-	var r0: String = " (Reloading...)" if (eq and player.is_reloading and player.active_slot == 0) else ""
-	var r1: String = " (Reloading...)" if (eq and player.is_reloading and player.active_slot == 1) else ""
-	_wep1_btn.text = "%s1: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 0) else "", String(w0["name"]), player.clip_ammo[0], int(w0["mag_size"]), r0]
-	_wep2_btn.text = "%s2: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 1) else "", String(w1["name"]), player.clip_ammo[1], int(w1["mag_size"]), r1]
+	var is_mob: bool = GameState.is_mobile_controls_enabled()
+	var r0: String = " ..." if (eq and player.is_reloading and player.active_slot == 0) else ""
+	var r1: String = " ..." if (eq and player.is_reloading and player.active_slot == 1) else ""
+	if is_mob:
+		_wep1_btn.text = "%s1 [%d]%s" % ["> " if (eq and player.active_slot == 0) else "", player.clip_ammo[0], r0]
+		_wep2_btn.text = "%s2 [%d]%s" % ["> " if (eq and player.active_slot == 1) else "", player.clip_ammo[1], r1]
+	else:
+		_wep1_btn.text = "%s1: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 0) else "", String(w0["name"]), player.clip_ammo[0], int(w0["mag_size"]), r0]
+		_wep2_btn.text = "%s2: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 1) else "", String(w1["name"]), player.clip_ammo[1], int(w1["mag_size"]), r1]
 	if _holster_btn != null:
 		if not eq:
-			_holster_btn.text = "> খালি হাত সক্রিয় (গান পিঠে) [G]"
+			_holster_btn.text = "> খালি হাত [G]"
 		else:
-			_holster_btn.text = "পিঠে গান রাখুন (Fist Run) [G]"
+			_holster_btn.text = "পিঠে গান [G]"
 	if _crouch_btn != null:
 		if player.is_crouching:
-			_crouch_btn.text = "> বসে আছেন (Wall Cover) [C]"
+			_crouch_btn.text = "> বসে আছেন [C]"
 		else:
-			_crouch_btn.text = "বসুন / কভার নিন (Sit) [C]"
+			_crouch_btn.text = "বসুন [C]"
 	if _mob_crouch_btn != null:
-		_mob_crouch_btn.text = "STAND" if player.is_crouching else "SIT"
+		var ic: HudIcon = _mob_crouch_btn.get_node_or_null("BtnIcon") as HudIcon
+		if ic != null:
+			ic.set_icon("sit", Color(1.0, 0.86, 0.25) if player.is_crouching else Color.WHITE)
+	if _mob_sprint_btn != null:
+		var sic: HudIcon = _mob_sprint_btn.get_node_or_null("BtnIcon") as HudIcon
+		if sic != null:
+			sic.set_icon("sprint", Color(1.0, 0.86, 0.25) if player.mobile_sprinting else Color.WHITE)
+	if _mob_holster_btn != null:
+		var hic: HudIcon = _mob_holster_btn.get_node_or_null("BtnIcon") as HudIcon
+		if hic != null:
+			hic.set_icon("gun" if not eq else "fist", Color(1.0, 0.86, 0.25) if not eq else Color.WHITE)
 
 
 func _refresh_skill_hud(cd_left: float, active_left: float) -> void:
 	var cdata: Dictionary = GameState.get_selected_character()
+	var is_mob: bool = GameState.is_mobile_controls_enabled()
 	if active_left > 0.0:
-		_skill_btn.text = "* %s ACTIVE (%.1fs)" % [String(cdata["skill_name"]), active_left]
+		_skill_btn.text = (" %.1fs" % active_left) if is_mob else ("* %s ACTIVE (%.1fs)" % [String(cdata["skill_name"]), active_left])
 	elif cd_left > 0.0:
-		_skill_btn.text = "%s (%ds)" % [String(cdata["skill_name"]), ceili(cd_left)]
+		_skill_btn.text = (" %ds" % ceili(cd_left)) if is_mob else ("%s (%ds)" % [String(cdata["skill_name"]), ceili(cd_left)])
 	else:
-		_skill_btn.text = "* %s Ready [E]" % String(cdata["skill_name"])
+		_skill_btn.text = " ON" if is_mob else ("* %s Ready [E]" % String(cdata["skill_name"]))
 
 
 func _draw_crosshair() -> void:
@@ -904,3 +967,42 @@ func _hud_btn(txt: String, bg: Color) -> Button:
 	b.add_theme_color_override("font_color", Color.WHITE)
 	b.add_theme_font_size_override("font_size", 13)
 	return b
+
+
+func _icon_circle_btn(icon_name: String, bg: Color, icon_col: Color, btn_sz: Vector2) -> Button:
+	var b: Button = Button.new()
+	b.text = ""
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = btn_sz
+	var st: StyleBoxFlat = StyleBoxFlat.new()
+	st.bg_color = Color(bg.r, bg.g, bg.b, 0.82)
+	st.border_color = Color(1.0, 1.0, 1.0, 0.48)
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(int(btn_sz.x * 0.5))
+	b.add_theme_stylebox_override("normal", st)
+	var hv: StyleBoxFlat = st.duplicate() as StyleBoxFlat
+	hv.bg_color = bg.lightened(0.16)
+	b.add_theme_stylebox_override("hover", hv)
+	var pr: StyleBoxFlat = st.duplicate() as StyleBoxFlat
+	pr.bg_color = bg.lightened(0.26)
+	b.add_theme_stylebox_override("pressed", pr)
+	_attach_icon_to_btn(b, icon_name, icon_col, btn_sz * 0.58, true)
+	return b
+
+
+func _attach_icon_to_btn(btn: Button, icon_name: String, icon_col: Color, icon_sz: Vector2, centered: bool) -> void:
+	var ic: HudIcon = HudIcon.new(icon_name, icon_col, icon_sz)
+	ic.name = "BtnIcon"
+	if centered:
+		ic.set_anchors_preset(Control.PRESET_CENTER)
+		ic.offset_left = -icon_sz.x * 0.5
+		ic.offset_top = -icon_sz.y * 0.5
+		ic.offset_right = icon_sz.x * 0.5
+		ic.offset_bottom = icon_sz.y * 0.5
+	else:
+		ic.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		ic.offset_left = 6
+		ic.offset_top = -icon_sz.y * 0.5
+		ic.offset_right = 6 + icon_sz.x
+		ic.offset_bottom = icon_sz.y * 0.5
+	btn.add_child(ic)

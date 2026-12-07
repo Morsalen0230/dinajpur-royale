@@ -157,7 +157,7 @@ func _build_lobby_ui() -> void:
 	top_bar.add_child(top_hbox)
 
 	var brand: Label = Label.new()
-	brand.text = "  DINAJPUR ROYALE • দিনাজপুর ব্যাটল রয়্যাল (LIVE ONLINE)"
+	brand.text = "  DINAJPUR ROYALE"
 	brand.add_theme_font_size_override("font_size", 20)
 	brand.add_theme_color_override("font_color", Color(1.0, 0.82, 0.24))
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -165,11 +165,13 @@ func _build_lobby_ui() -> void:
 
 	_quality_btn = _styled_button("", Color(0.16, 0.36, 0.58))
 	_quality_btn.pressed.connect(_on_cycle_quality)
+	_attach_lobby_icon(_quality_btn, "graphics", Color.WHITE)
 	top_hbox.add_child(_quality_btn)
 	_update_quality_btn_text()
 
 	_touch_toggle_btn = _styled_button("", Color(0.22, 0.44, 0.34))
 	_touch_toggle_btn.pressed.connect(_on_toggle_touch_hud)
+	_attach_lobby_icon(_touch_toggle_btn, "touch", Color.WHITE)
 	top_hbox.add_child(_touch_toggle_btn)
 	_update_touch_btn_text()
 
@@ -184,15 +186,16 @@ func _build_lobby_ui() -> void:
 	left_panel.add_child(lvbox)
 
 	var sel_hdr: Label = Label.new()
-	sel_hdr.text = "CHARACTER & SKILL (ক্যারেক্টার বেছে নিন)"
+	sel_hdr.text = "HERO"
 	sel_hdr.add_theme_font_size_override("font_size", 14)
 	sel_hdr.add_theme_color_override("font_color", Color(1.0, 0.78, 0.28))
 	lvbox.add_child(sel_hdr)
 
 	for cid: String in ["rocky", "tanha", "kabir", "arif"]:
 		var cdata: Dictionary = GameState.characters[cid]
-		var cbtn: Button = _styled_button(String(cdata["name"]), (cdata["primary_color"] as Color).darkened(0.35))
+		var cbtn: Button = _styled_button("   " + String(cdata["name"]).split("•")[0].strip_edges(), (cdata["primary_color"] as Color).darkened(0.35))
 		cbtn.custom_minimum_size = Vector2(0, 38)
+		_attach_lobby_icon(cbtn, "user", Color.WHITE)
 		cbtn.pressed.connect(func() -> void:
 			GameState.selected_character_id = cid
 			_refresh_character_showcase()
@@ -271,7 +274,7 @@ func _build_lobby_ui() -> void:
 
 	# === LIVE ONLINE FRIENDS / CUSTOM ROOM SECTION ===
 	var net_hdr: Label = Label.new()
-	net_hdr.text = "[LIVE] বন্ধুদের সাথে ফ্রি অনলাইন রুম"
+	net_hdr.text = "ONLINE ROOM"
 	net_hdr.add_theme_font_size_override("font_size", 14)
 	net_hdr.add_theme_color_override("font_color", Color(1.0, 0.84, 0.25))
 	rvbox.add_child(net_hdr)
@@ -280,10 +283,8 @@ func _build_lobby_ui() -> void:
 	cfg_row.add_theme_constant_override("separation", 8)
 	rvbox.add_child(cfg_row)
 
-	var name_lbl: Label = Label.new()
-	name_lbl.text = "প্লেয়ার নাম:"
-	name_lbl.add_theme_font_size_override("font_size", 13)
-	cfg_row.add_child(name_lbl)
+	var name_ic: HudIcon = HudIcon.new("user", Color(0.75, 0.86, 1.0), Vector2(22, 22))
+	cfg_row.add_child(name_ic)
 
 	_name_input = LineEdit.new()
 	_name_input.text = NetworkManager.player_name
@@ -297,22 +298,24 @@ func _build_lobby_ui() -> void:
 	create_row.add_theme_constant_override("separation", 6)
 	rvbox.add_child(create_row)
 
-	var create_btn: Button = _styled_button("+ Create Room (রুম তৈরি)", Color(0.16, 0.54, 0.34))
+	var create_btn: Button = _styled_button("   Create", Color(0.16, 0.54, 0.34))
 	create_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create_btn.clip_text = true
 	create_btn.add_theme_font_size_override("font_size", 12)
+	_attach_lobby_icon(create_btn, "room", Color.WHITE)
 	create_btn.pressed.connect(func() -> void:
-		_room_status_lbl.text = "অনলাইন সার্ভারে রুম তৈরি হচ্ছে..."
+		_room_status_lbl.text = "Creating room..."
 		NetworkManager.create_custom_room(_name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	create_row.add_child(create_btn)
 
-	var quick_btn: Button = _styled_button("* Quick Online", Color(0.54, 0.32, 0.72))
+	var quick_btn: Button = _styled_button("   Quick Match", Color(0.54, 0.32, 0.72))
 	quick_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quick_btn.clip_text = true
 	quick_btn.add_theme_font_size_override("font_size", 12)
+	_attach_lobby_icon(quick_btn, "skill", Color(1.0, 0.92, 0.45))
 	quick_btn.pressed.connect(func() -> void:
-		_room_status_lbl.text = "অনলাইন ম্যাচ খোঁজা হচ্ছে..."
+		_room_status_lbl.text = "Matching..."
 		NetworkManager.quick_match_online(_name_input.text, NetworkManager.DEFAULT_RELAY_URL)
 	)
 	create_row.add_child(quick_btn)
@@ -365,10 +368,11 @@ func _build_lobby_ui() -> void:
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rvbox.add_child(spacer)
 
-	_start_btn = _styled_button("START SOLO MATCH • অফলাইন খেলা শুরু >", Color(0.92, 0.42, 0.10))
+	_start_btn = _styled_button("   START", Color(0.92, 0.42, 0.10))
 	_start_btn.custom_minimum_size = Vector2(0, 46)
 	_start_btn.clip_text = true
-	_start_btn.add_theme_font_size_override("font_size", 17)
+	_start_btn.add_theme_font_size_override("font_size", 18)
+	_attach_lobby_icon(_start_btn, "play", Color.WHITE)
 	_start_btn.pressed.connect(_on_start_match)
 	rvbox.add_child(_start_btn)
 
@@ -399,7 +403,7 @@ func _refresh_room_ui() -> void:
 		_copy_code_btn.visible = false
 		_leave_room_btn.visible = false
 		_room_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.84, 0.95))
-		_room_status_lbl.text = "অফলাইন সোলো মোড — অথবা বন্ধুদের সাথে খেলতে Create/Join Room চাপুন!"
+		_room_status_lbl.text = "Solo / Custom Room Ready"
 		_refresh_start_btn()
 		return
 
@@ -428,13 +432,13 @@ func _refresh_start_btn() -> void:
 		return
 	if not NetworkManager.in_room:
 		_start_btn.disabled = false
-		_start_btn.text = "START SOLO MATCH • অফলাইন খেলা শুরু >"
+		_start_btn.text = "   START"
 	elif NetworkManager.is_host():
 		_start_btn.disabled = false
-		_start_btn.text = "START ONLINE ROOM (%d Players) >" % maxi(1, NetworkManager.room_players.size())
+		_start_btn.text = "   START (%d)" % maxi(1, NetworkManager.room_players.size())
 	else:
 		_start_btn.disabled = true
-		_start_btn.text = "Host ম্যাচ শুরু করার অপেক্ষায়..."
+		_start_btn.text = "Waiting for Host..."
 
 
 func _refresh_character_showcase() -> void:
@@ -442,18 +446,10 @@ func _refresh_character_showcase() -> void:
 	var cdata: Dictionary = GameState.get_selected_character()
 	_showcase_rig.setup_character(cid, true)
 
-	_char_title_lbl.text = String(cdata["name"])
-	_char_role_lbl.text = String(cdata["role"])
-	_skill_lbl.text = "* Active Skill: %s\n%s (Cooldown: %ds)" % [
-		String(cdata["skill_name"]),
-		String(cdata["skill_desc"]),
-		int(cdata["cooldown"])
-	]
-
-	if _showcase_rig.using_custom_glb:
-		_glb_badge_lbl.text = "[OK] Skinned 3D FBX + 10 Animations + Live Online Ready!"
-	else:
-		_glb_badge_lbl.text = "Using Procedural 3D Rig"
+	_char_title_lbl.text = String(cdata["name"]).split("•")[0].strip_edges()
+	_char_role_lbl.text = ""
+	_skill_lbl.text = "%s (%ds)" % [String(cdata["skill_name"]), int(cdata["cooldown"])]
+	_glb_badge_lbl.text = ""
 
 
 func _refresh_drop_zone_ui() -> void:
@@ -469,7 +465,7 @@ func _on_cycle_quality() -> void:
 
 
 func _update_quality_btn_text() -> void:
-	var names: Array[String] = ["Graphics: SMOOTH (2GB RAM)", "Graphics: STANDARD", "Graphics: ULTRA"]
+	var names: Array[String] = ["   SMOOTH", "   STANDARD", "   ULTRA"]
 	_quality_btn.text = names[GameState.current_quality]
 
 
@@ -479,7 +475,17 @@ func _on_toggle_touch_hud() -> void:
 
 
 func _update_touch_btn_text() -> void:
-	_touch_toggle_btn.text = "Mobile Touch HUD: ON" if GameState.is_mobile_controls_enabled() else "Mobile Touch HUD: AUTO (PC)"
+	_touch_toggle_btn.text = "   Touch: ON" if GameState.is_mobile_controls_enabled() else "   Touch: AUTO"
+
+
+func _attach_lobby_icon(btn: Button, icon_name: String, col: Color) -> void:
+	var ic: HudIcon = HudIcon.new(icon_name, col, Vector2(20, 20))
+	ic.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	ic.offset_left = 8
+	ic.offset_top = -10
+	ic.offset_right = 28
+	ic.offset_bottom = 10
+	btn.add_child(ic)
 
 
 func _on_start_match() -> void:
