@@ -1,0 +1,22 @@
+{
+  "name": "Dinajpur Royale",
+  "short_name": "Dinajpur Royale",
+  "description": "Free Fire-style 3D Battle Royale set in Dinajpur, Bangladesh",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b101d",
+  "theme_color": "#0b101d",
+  "icons": [
+    {
+      "src": "index.icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "index.apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

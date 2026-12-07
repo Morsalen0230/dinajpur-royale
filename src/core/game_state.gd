@@ -28,6 +28,10 @@ const SFX_PATHS: Dictionary = {
 
 var _sfx_cache: Dictionary = {}
 var _ui_sfx_player: AudioStreamPlayer = null
+var _orientation_layer: CanvasLayer = null
+var _orientation_banner: PanelContainer = null
+var _orientation_dismissed: bool = false
+var _web_dom_handles_orientation: bool = false
 
 ## Match summary populated when match ends
 var last_match_result: Dictionary = {
@@ -250,6 +254,7 @@ func _ready() -> void:
 		force_mobile_hud = true
 	scan_custom_glb_characters()
 	call_deferred("apply_viewport_render_scale")
+	call_deferred("_setup_mobile_landscape_watcher")
 
 
 func _preload_all_sfx() -> void:
@@ -364,6 +369,82 @@ func apply_viewport_render_scale() -> void:
 			tree.root.scaling_3d_scale = 0.90
 		_:
 			tree.root.scaling_3d_scale = 1.0
+
+
+func _setup_mobile_landscape_watcher() -> void:
+	if OS.has_feature("web"):
+		var has_dom_hint: Variant = JavaScriptBridge.eval("Boolean(document.getElementById('landscape-hint'))", true)
+		if bool(has_dom_hint):
+			_web_dom_handles_orientation = true
+			return
+
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.root == null:
+		return
+
+	_orientation_layer = CanvasLayer.new()
+	_orientation_layer.name = "MobileLandscapeHintLayer"
+	_orientation_layer.layer = 120
+	add_child(_orientation_layer)
+
+	_orientation_banner = PanelContainer.new()
+	_orientation_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_orientation_banner.offset_left = 12
+	_orientation_banner.offset_top = 12
+	_orientation_banner.offset_right = -12
+	_orientation_banner.offset_bottom = 68
+	_orientation_banner.visible = false
+
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.09, 0.17, 0.94)
+	sb.border_color = Color(0.96, 0.74, 0.22, 0.88)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_orientation_banner.add_theme_stylebox_override("panel", sb)
+	_orientation_layer.add_child(_orientation_banner)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	_orientation_banner.add_child(hb)
+
+	var lbl: Label = Label.new()
+	lbl.text = "ফোনটি আড়াআড়ি (Landscape) ঘুরিয়ে নিলে গেমটি খেলতে আরও সুবিধা হবে"
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.34))
+	hb.add_child(lbl)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "ঠিক আছে"
+	close_btn.pressed.connect(func() -> void:
+		_orientation_dismissed = true
+		if _orientation_banner != null:
+			_orientation_banner.visible = false
+	)
+	hb.add_child(close_btn)
+
+	tree.root.size_changed.connect(_check_mobile_portrait_state)
+	_check_mobile_portrait_state()
+
+
+func _check_mobile_portrait_state() -> void:
+	if _web_dom_handles_orientation or _orientation_banner == null:
+		return
+	if not is_mobile_controls_enabled():
+		_orientation_banner.visible = false
+		return
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+	if vp_sz.y > vp_sz.x:
+		if not _orientation_dismissed:
+			_orientation_banner.visible = true
+	else:
+		_orientation_dismissed = false
+		_orientation_banner.visible = false
 
 
 func get_selected_character() -> Dictionary:

@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="bn">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+		<meta name="theme-color" content="#0b101d">
+		<link rel="manifest" href="manifest.json">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Bengali', Arial, sans-serif;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #242424;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+	z-index: 10;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 11;
+}
+
+/* Mobile Portrait -> Landscape Suggestion Overlay */
+#landscape-hint {
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	background: radial-gradient(circle at center, rgba(14, 22, 40, 0.94) 0%, rgba(5, 8, 16, 0.97) 100%);
+	backdrop-filter: blur(6px);
+	-webkit-backdrop-filter: blur(6px);
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	box-sizing: border-box;
+	touch-action: manipulation;
+}
+
+#landscape-hint.is-visible {
+	display: flex;
+}
+
+.lh-card {
+	width: 100%;
+	max-width: 340px;
+	background: linear-gradient(180deg, rgba(20, 30, 52, 0.96) 0%, rgba(11, 16, 29, 0.98) 100%);
+	border: 1.5px solid rgba(245, 185, 53, 0.72);
+	border-radius: 16px;
+	padding: 24px 20px 18px;
+	text-align: center;
+	box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65);
+}
+
+.lh-icon-wrap {
+	width: 76px;
+	height: 76px;
+	margin: 0 auto 14px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	background: rgba(245, 185, 53, 0.12);
+	border: 1px solid rgba(245, 185, 53, 0.35);
+}
+
+.lh-phone-svg {
+	width: 44px;
+	height: 44px;
+	stroke: #f7c343;
+	fill: none;
+	transform-origin: 50% 50%;
+	animation: lhRotatePhone 2.3s ease-in-out infinite;
+}
+
+@keyframes lhRotatePhone {
+	0%, 18%   { transform: rotate(0deg); }
+	52%, 76%  { transform: rotate(-90deg); }
+	100%      { transform: rotate(0deg); }
+}
+
+.lh-badge {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: #f7c343;
+	background: rgba(247, 195, 67, 0.14);
+	padding: 3px 10px;
+	border-radius: 999px;
+	margin-bottom: 8px;
+}
+
+.lh-title {
+	margin: 0 0 8px;
+	font-size: 19px;
+	font-weight: 700;
+	color: #ffffff;
+	line-height: 1.35;
+}
+
+.lh-desc {
+	margin: 0 0 18px;
+	font-size: 13.5px;
+	color: #b9c7df;
+	line-height: 1.5;
+}
+
+.lh-btn-primary {
+	display: block;
+	width: 100%;
+	border: 0;
+	border-radius: 10px;
+	padding: 13px 16px;
+	font-size: 15px;
+	font-weight: 700;
+	color: #111622;
+	background: linear-gradient(135deg, #ffd24c 0%, #f38b1c 100%);
+	box-shadow: 0 6px 18px rgba(243, 139, 28, 0.38);
+	cursor: pointer;
+	margin-bottom: 10px;
+}
+
+.lh-btn-primary:active {
+	transform: scale(0.98);
+}
+
+.lh-tip {
+	display: none;
+	margin: 0 0 10px;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: rgba(56, 189, 248, 0.14);
+	border: 1px solid rgba(56, 189, 248, 0.35);
+	color: #9be2ff;
+	font-size: 12.5px;
+	line-height: 1.4;
+}
+
+.lh-btn-skip {
+	background: transparent;
+	border: 1px solid rgba(185, 199, 223, 0.25);
+	color: #9fb0cc;
+	border-radius: 8px;
+	padding: 8px 14px;
+	font-size: 12.5px;
+	cursor: pointer;
+	width: 100%;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<div id="landscape-hint" role="dialog" aria-live="polite" aria-label="Rotate device to landscape">
+			<div class="lh-card">
+				<div class="lh-icon-wrap">
+					<svg class="lh-phone-svg" viewBox="0 0 24 24" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+						<rect x="6" y="2.5" width="12" height="19" rx="2.4"></rect>
+						<line x1="11" y1="18.2" x2="13" y2="18.2"></line>
+					</svg>
+				</div>
+				<div class="lh-badge">Landscape Mode Recommended</div>
+				<h2 class="lh-title">ফোনটি আড়াআড়ি (Landscape) ঘুরিয়ে নিন</h2>
+				<p class="lh-desc">Dinajpur Royale স্মুথলি ও ফুল কন্ট্রোলে খেলার জন্য ফোনটি কাত (Rotate) করুন অথবা নিচের বাটনে ট্যাপ করুন।</p>
+				<button type="button" id="lh-lock-btn" class="lh-btn-primary">ল্যান্ডস্কেপ ও ফুলস্ক্রিন চালু করুন</button>
+				<p id="lh-ios-tip" class="lh-tip">ফোনের Auto-Rotate (Rotation Lock অফ) করে ফোনটি আড়াআড়ি ধরলেই স্বয়ংক্রিয়ভাবে বড় স্ক্রিন হয়ে যাবে।</p>
+				<button type="button" id="lh-skip-btn" class="lh-btn-skip">এভাবেই খেলুন (Continue Anyway)</button>
+			</div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function setupMobileLandscapeSuggestion() {
+	const hintEl = document.getElementById('landscape-hint');
+	const lockBtn = document.getElementById('lh-lock-btn');
+	const skipBtn = document.getElementById('lh-skip-btn');
+	const iosTip = document.getElementById('lh-ios-tip');
+	const canvasEl = document.getElementById('canvas');
+	if (!hintEl) return;
+
+	let dismissedForCurrentPortrait = false;
+
+	function isMobileOrTouchBrowser() {
+		const ua = navigator.userAgent || '';
+		if (/Android|iPhone|iPad|iPod|IEMobile|Opera Mini|Mobile/i.test(ua)) return true;
+		if (navigator.maxTouchPoints && navigator.maxTouchPoints > 1 && Math.min(window.screen.width, window.screen.height) <= 1024) return true;
+		if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) <= 920) return true;
+		return false;
+	}
+
+	function isPortraitViewport() {
+		const w = window.innerWidth || document.documentElement.clientWidth || 0;
+		const h = window.innerHeight || document.documentElement.clientHeight || 0;
+		return h > w;
+	}
+
+	function syncOrientationOverlay() {
+		if (!isMobileOrTouchBrowser()) {
+			hintEl.classList.remove('is-visible');
+			return;
+		}
+		if (isPortraitViewport()) {
+			if (!dismissedForCurrentPortrait) {
+				hintEl.classList.add('is-visible');
+			}
+		} else {
+			dismissedForCurrentPortrait = false;
+			if (iosTip) iosTip.style.display = 'none';
+			hintEl.classList.remove('is-visible');
+			if (canvasEl) canvasEl.focus();
+		}
+	}
+
+	if (lockBtn) {
+		lockBtn.addEventListener('click', async function () {
+			try {
+				const docEl = document.documentElement;
+				const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
+				if (reqFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
+					await reqFs.call(docEl);
+				}
+			} catch (_e) {}
+
+			let lockedOk = false;
+			try {
+				if (screen.orientation && typeof screen.orientation.lock === 'function') {
+					await screen.orientation.lock('landscape');
+					lockedOk = true;
+				}
+			} catch (_e) {}
+
+			setTimeout(function () {
+				syncOrientationOverlay();
+				if (!lockedOk && isPortraitViewport() && iosTip) {
+					iosTip.style.display = 'block';
+				}
+			}, 180);
+		});
+	}
+
+	if (skipBtn) {
+		skipBtn.addEventListener('click', function () {
+			dismissedForCurrentPortrait = true;
+			hintEl.classList.remove('is-visible');
+			if (canvasEl) canvasEl.focus();
+		});
+	}
+
+	window.addEventListener('resize', syncOrientationOverlay, { passive: true });
+	window.addEventListener('orientationchange', function () {
+		setTimeout(syncOrientationOverlay, 120);
+	}, { passive: true });
+	document.addEventListener('fullscreenchange', syncOrientationOverlay);
+	if (screen.orientation && typeof screen.orientation.addEventListener === 'function') {
+		screen.orientation.addEventListener('change', syncOrientationOverlay);
+	}
+	syncOrientationOverlay();
+}());
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>
