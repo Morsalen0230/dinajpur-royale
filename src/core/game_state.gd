@@ -223,6 +223,8 @@ var weapons: Dictionary = {
 
 ## Discovered custom .glb files in assets/characters/
 var discovered_glb_files: Array[String] = []
+var _packed_model_cache: Dictionary = {}
+var _scanned_custom_once: bool = false
 
 
 func _ready() -> void:
@@ -234,6 +236,7 @@ func _ready() -> void:
 		current_quality = QualityPreset.SMOOTH
 		force_mobile_hud = true
 	scan_custom_glb_characters()
+	call_deferred("apply_viewport_render_scale")
 
 
 func _setup_ui_font() -> void:
@@ -255,7 +258,21 @@ func is_mobile_controls_enabled() -> bool:
 
 func set_quality(preset: int) -> void:
 	current_quality = clampi(preset, 0, 2)
+	apply_viewport_render_scale()
 	quality_changed.emit(current_quality)
+
+
+func apply_viewport_render_scale() -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null or tree.root == null:
+		return
+	match current_quality:
+		QualityPreset.SMOOTH:
+			tree.root.scaling_3d_scale = 0.78
+		QualityPreset.STANDARD:
+			tree.root.scaling_3d_scale = 0.90
+		_:
+			tree.root.scaling_3d_scale = 1.0
 
 
 func get_selected_character() -> Dictionary:
@@ -298,7 +315,11 @@ func scan_custom_glb_characters() -> void:
 
 ## Resolves a .glb character path for a given character ID (exact match or fallback to first available .glb)
 func resolve_character_glb_path(char_id: String) -> String:
-	scan_custom_glb_characters()
+	if ResourceLoader.exists("res://assets/characters/clean_hero.scn"):
+		return "res://assets/characters/clean_hero.scn"
+	if not _scanned_custom_once:
+		scan_custom_glb_characters()
+		_scanned_custom_once = true
 	var char_data: Dictionary = characters.get(char_id, characters["rocky"])
 	var wanted_file: String = String(char_data.get("model_file", "hero_base.fbx")).to_lower()
 
@@ -322,10 +343,16 @@ func instantiate_glb_model(glb_path: String) -> Node3D:
 	if glb_path == "":
 		return null
 
+	if _packed_model_cache.has(glb_path):
+		var cached_ps: PackedScene = _packed_model_cache[glb_path] as PackedScene
+		if cached_ps != null:
+			return cached_ps.instantiate() as Node3D
+
 	# 1. Try Godot imported resource first (works on exported APK / EXE / Web + Editor)
 	if ResourceLoader.exists(glb_path):
 		var packed: Resource = load(glb_path)
 		if packed is PackedScene:
+			_packed_model_cache[glb_path] = packed
 			var inst: Node = (packed as PackedScene).instantiate()
 			if inst is Node3D:
 				return inst as Node3D

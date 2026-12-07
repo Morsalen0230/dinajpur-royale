@@ -8,7 +8,7 @@ extends Node3D
 ## - Full Armed Two-Hand Rifle Grip (`idle_armed`, `run_armed`, `strafe`, `shoot`, `reload`)
 ## - `swim` in water & `death` collapse on elimination!
 
-const HERO_BASE_PATH: String = "res://assets/characters/hero_base.fbx"
+const HERO_BASE_PATH: String = "res://assets/characters/clean_hero.scn"
 const MERGED_ANIMS_PATH: String = "res://assets/characters/merged_mixamo_anims.res"
 const CLEAN_AK47_PATH: String = "res://assets/weapons/clean_ak47.scn"
 const EXTRA_ANIMS: Dictionary = {
@@ -539,8 +539,8 @@ func _play_mixamo(anim_name: String, speed: float = 1.0) -> void:
 func _apply_character_tint(root_node: Node, tint: Color) -> void:
 	if root_node is MeshInstance3D:
 		var mi: MeshInstance3D = root_node as MeshInstance3D
-		if "Body" in String(mi.name) or "Hat" in String(mi.name):
-			for s_idx: int in range(mi.get_surface_override_material_count()):
+		if ("Body" in String(mi.name) or "Hat" in String(mi.name)) and mi.mesh != null:
+			for s_idx: int in range(mi.mesh.get_surface_count()):
 				var orig: Material = mi.get_active_material(s_idx)
 				if orig is StandardMaterial3D:
 					var dup: StandardMaterial3D = (orig as StandardMaterial3D).duplicate() as StandardMaterial3D

@@ -47,6 +47,7 @@ var _last_crosshair_locked: bool = false
 
 
 func _ready() -> void:
+	GameState.apply_viewport_render_scale()
 	_setup_lighting_and_sky()
 
 	map_node = DinajpurMap.new()

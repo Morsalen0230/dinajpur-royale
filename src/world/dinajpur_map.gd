@@ -14,6 +14,15 @@ const HALF_EXTENT: float = 190.0
 const CLEAN_TERRAIN_PATH: String = "res://assets/models/clean_terrain.scn"
 const TERRAIN_HEIGHTS_PATH: String = "res://assets/models/terrain_heights.bin"
 const CLEAN_PALM_PATH: String = "res://assets/models/clean_palm.scn"
+const PREBAKED_BUILDINGS: Dictionary = {
+	"res://assets/models/clock_tower.glb":     { "scn": "res://assets/models/clean_clock_tower.scn", "ref": 46.0 },
+	"res://assets/models/free_fire_house.glb": { "scn": "res://assets/models/clean_ff_house.scn",    "ref": 6.8 },
+	"res://assets/models/motel_building.glb":  { "scn": "res://assets/models/clean_motel.scn",       "ref": 24.0 },
+	"res://assets/models/abandoned_store.glb": { "scn": "res://assets/models/clean_store.scn",       "ref": 17.0 },
+	"res://assets/models/colorful_houses.glb": { "scn": "res://assets/models/clean_colorful.scn",    "ref": 28.0 }
+}
+
+static var _building_scn_cache: Dictionary = {}
 
 var loot_container: Node3D
 var water_level_y: float = 0.45
@@ -285,16 +294,7 @@ func _place_glb_building(
 	cull_dist: float = 165.0
 ) -> Vector3:
 	var dry_pt: Vector3 = find_dry_land_pos(world_xz.x, world_xz.y, 0.0)
-	var bnode: Node3D = GlbAssetLoader.spawn_model(
-		res_path,
-		target_metric,
-		fit_mode,
-		true,
-		GameState.current_quality == GameState.QualityPreset.ULTRA,
-		"",
-		collider_mode,
-		cull_dist
-	)
+	var bnode: Node3D = _instantiate_fast_building(res_path, target_metric, fit_mode, collider_mode, cull_dist)
 	if bnode == null:
 		return dry_pt
 
@@ -325,6 +325,37 @@ func _place_glb_building(
 	return bnode.position
 
 
+func _instantiate_fast_building(res_path: String, target_metric: float, fit_mode: String, collider_mode: String, cull_dist: float) -> Node3D:
+	if PREBAKED_BUILDINGS.has(res_path):
+		var spec: Dictionary = PREBAKED_BUILDINGS[res_path]
+		var scn_path: String = String(spec["scn"])
+		if not _building_scn_cache.has(scn_path) and ResourceLoader.exists(scn_path):
+			_building_scn_cache[scn_path] = load(scn_path)
+		var ps: PackedScene = _building_scn_cache.get(scn_path, null) as PackedScene
+		if ps != null:
+			var inst: Node3D = ps.instantiate() as Node3D
+			if inst != null:
+				var ref_val: float = float(spec["ref"])
+				inst.scale = Vector3.ONE * (target_metric / ref_val)
+				var cast_shad: bool = (GameState.current_quality == GameState.QualityPreset.ULTRA)
+				var main_mi: MeshInstance3D = inst.get_node_or_null("MainMesh") as MeshInstance3D
+				if main_mi != null:
+					main_mi.visibility_range_end = cull_dist
+					main_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shad else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				return inst
+
+	return GlbAssetLoader.spawn_model(
+		res_path,
+		target_metric,
+		fit_mode,
+		true,
+		GameState.current_quality == GameState.QualityPreset.ULTRA,
+		"",
+		collider_mode,
+		cull_dist
+	)
+
+
 func _build_dinajpur_glb_compounds() -> void:
 	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Authentic Free Fire Clock Tower + Kantajew Shrine!)
 	var p_kantajew: Vector3 = GameState.get_poi_by_id("kantajew")["pos"] as Vector3
@@ -342,7 +373,7 @@ func _build_dinajpur_glb_compounds() -> void:
 	var p_ramsagar: Vector3 = GameState.get_poi_by_id("ramsagar")["pos"] as Vector3
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x - 10.0, p_ramsagar.z - 8.0), 6.8, "height", 15.0, Vector2(11.0, 11.0))
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_ramsagar.x + 12.0, p_ramsagar.z + 8.0), 6.8, "height", -140.0, Vector2(11.0, 11.0))
-	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_ramsagar.x + 2.0, p_ramsagar.z - 20.0), 7.5, "height", 0.0, Vector2(12.0, 12.0), "box")
+	_place_glb_building("res://assets/models/abandoned_store.glb", Vector2(p_ramsagar.x + 2.0, p_ramsagar.z - 20.0), 15.0, "footprint", 0.0, Vector2(14.0, 14.0), "box")
 
 	# 4. হাজী দানেশ বিশ্ববিদ্যালয় - HSTU (West: Twin 2-Story Academic Motel Buildings + Hostel)
 	var p_hstu: Vector3 = GameState.get_poi_by_id("hstu")["pos"] as Vector3
