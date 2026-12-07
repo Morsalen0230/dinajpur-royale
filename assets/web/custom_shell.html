@@ -44,43 +44,89 @@ body {
 }
 
 #status {
-	background-color: #242424;
+	background: radial-gradient(circle at 50% 35%, #16223b 0%, #090d18 75%, #05070d 100%);
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
 	align-items: center;
 	visibility: hidden;
 	z-index: 10;
+	padding: 24px;
+	box-sizing: border-box;
 }
 
 #status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
+	display: none !important;
 }
 
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
+.dr-loader-card {
 	width: 100%;
-	object-fit: contain;
+	max-width: 420px;
+	text-align: center;
+	background: rgba(13, 20, 36, 0.85);
+	border: 1.5px solid rgba(247, 195, 67, 0.55);
+	border-radius: 16px;
+	padding: 26px 22px 22px;
+	box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
 }
 
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
+.dr-logo-badge {
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: #111622;
+	background: linear-gradient(135deg, #ffd24c 0%, #f38b1c 100%);
+	padding: 4px 12px;
+	border-radius: 999px;
+	margin-bottom: 10px;
+}
+
+.dr-logo-title {
+	margin: 0 0 6px;
+	font-size: 26px;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	color: #ffffff;
+}
+
+.dr-quote {
+	margin: 0 0 18px;
+	font-size: 14px;
+	color: #ffd97d;
+	line-height: 1.5;
+	min-height: 42px;
+	transition: opacity 0.25s ease;
+}
+
+.dr-bar-track {
+	width: 100%;
+	height: 10px;
+	background: rgba(255, 255, 255, 0.10);
+	border-radius: 999px;
+	overflow: hidden;
+	border: 1px solid rgba(247, 195, 67, 0.30);
+}
+
+.dr-bar-fill {
+	width: 6%;
+	height: 100%;
+	background: linear-gradient(90deg, #f38b1c 0%, #ffd24c 100%);
+	border-radius: 999px;
+	transition: width 0.18s ease-out;
+}
+
+.dr-pct {
+	margin-top: 8px;
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #9fb8de;
+	letter-spacing: 0.04em;
 }
 
 #status-progress, #status-notice {
 	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
 }
 
 #status-notice {
@@ -237,6 +283,13 @@ body {
 
 		<div id="status">
 			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<div class="dr-loader-card">
+				<div class="dr-logo-badge">Battle Royale • Bangladesh</div>
+				<h1 class="dr-logo-title">DINAJPUR ROYALE</h1>
+				<p id="dr-quote" class="dr-quote">দিনাজপুরের ময়দান প্রস্তুত হচ্ছে — বন্দুক হাতে নামার জন্য তৈরি হোন!</p>
+				<div class="dr-bar-track"><div id="dr-bar-fill" class="dr-bar-fill"></div></div>
+				<div id="dr-pct" class="dr-pct">লোড হচ্ছে... 0%</div>
+			</div>
 			<progress id="status-progress"></progress>
 			<div id="status-notice"></div>
 		</div>
@@ -340,6 +393,22 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
+	const drBarFill = document.getElementById('dr-bar-fill');
+	const drPct = document.getElementById('dr-pct');
+	const drQuote = document.getElementById('dr-quote');
+
+	const quotes = [
+		'দিনাজপুরের ময়দান প্রস্তুত হচ্ছে — বন্দুক হাতে নামার জন্য তৈরি হোন!',
+		'টিপস: হাফ-ওয়ালের আড়ালে বসে [Sit] শত্রুর গুলি সহজেই এড়াতে পারবেন।',
+		'টিপস: ল্যান্ডিংয়ের সাথে সাথেই লুট বক্স সংগ্রহ করে প্রস্তুত হোন!',
+		'কান্তজিউ থেকে রামসাগর — শেষ পর্যন্ত টিকে থাকাই আসল জয় (BOOYAH)!'
+	];
+	let qIdx = 0;
+	const quoteTimer = setInterval(function () {
+		if (!drQuote || !initializing) return;
+		qIdx = (qIdx + 1) % quotes.length;
+		drQuote.textContent = quotes[qIdx];
+	}, 2600);
 
 	let initializing = true;
 	let statusMode = '';
@@ -349,12 +418,13 @@ const engine = new Engine(GODOT_CONFIG);
 			return;
 		}
 		if (mode === 'hidden') {
+			clearInterval(quoteTimer);
 			statusOverlay.remove();
 			initializing = false;
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusProgress.style.display = 'none';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
 	}
@@ -419,9 +489,13 @@ const engine = new Engine(GODOT_CONFIG);
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
+					const pct = Math.min(100, Math.round((current / total) * 100));
+					if (drBarFill) drBarFill.style.width = pct + '%';
+					if (drPct) drPct.textContent = 'লোড হচ্ছে... ' + pct + '%';
 					statusProgress.value = current;
 					statusProgress.max = total;
 				} else {
+					if (drPct) drPct.textContent = 'প্রস্তুত হচ্ছে...';
 					statusProgress.removeAttribute('value');
 					statusProgress.removeAttribute('max');
 				}
