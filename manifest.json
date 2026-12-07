@@ -1,0 +1,22 @@
+{
+  "name": "Bengal Battlegrounds",
+  "short_name": "Bengal BG",
+  "description": "3D Battle Royale (Mobile, PC & Web)",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b101d",
+  "theme_color": "#0b101d",
+  "icons": [
+    {
+      "src": "index.icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "index.apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
