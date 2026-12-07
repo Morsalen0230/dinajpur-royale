@@ -1,7 +1,7 @@
 {
-  "name": "Dinajpur Royale",
-  "short_name": "Dinajpur Royale",
-  "description": "Free Fire-style 3D Battle Royale set in Dinajpur, Bangladesh",
+  "name": "Bengal Battlegrounds",
+  "short_name": "Bengal BG",
+  "description": "3D Battle Royale (Mobile, PC & Web)",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "landscape",

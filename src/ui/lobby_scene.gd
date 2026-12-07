@@ -157,7 +157,7 @@ func _build_lobby_ui() -> void:
 	top_bar.add_child(top_hbox)
 
 	var brand: Label = Label.new()
-	brand.text = "  DINAJPUR ROYALE"
+	brand.text = "  BENGAL BATTLEGROUNDS"
 	brand.add_theme_font_size_override("font_size", 20)
 	brand.add_theme_color_override("font_color", Color(1.0, 0.82, 0.24))
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL

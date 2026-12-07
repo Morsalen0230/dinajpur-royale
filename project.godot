@@ -5,8 +5,8 @@ config_version=5
 
 [application]
 
-config/name="Dinajpur Royale"
-config/description="Free Fire-style 3D Battle Royale set in Dinajpur, Bangladesh (Mobile, PC & Web)"
+config/name="Bengal Battlegrounds"
+config/description="3D Battle Royale (Mobile, PC & Web)"
 run/main_scene="res://src/ui/lobby_scene.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
 config/icon="res://icon.svg"

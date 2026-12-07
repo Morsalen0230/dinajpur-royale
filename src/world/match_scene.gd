@@ -486,7 +486,7 @@ func _build_battle_hud() -> void:
 	var fmh: HBoxContainer = HBoxContainer.new()
 	fmv.add_child(fmh)
 	var fmt: Label = Label.new()
-	fmt.text = "দিনাজপুর ব্যাটল রয়্যাল ম্যাপ (Press M to Close)"
+	fmt.text = "ম্যাপ [M]"
 	fmt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fmt.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
 	fmh.add_child(fmt)
@@ -548,9 +548,9 @@ func _connect_signals() -> void:
 	player.weapon_updated.connect(_refresh_weapon_hud)
 	player.skill_updated.connect(_refresh_skill_hud)
 	player.parachute_landed.connect(func() -> void:
-		_banner_lbl.text = "ল্যান্ডিং সফল! দিনাজপুর ম্যাপে টিকে থাকুন ও BOOYAH জিতুন!"
+		_banner_lbl.text = "ল্যান্ডিং সফল! টিকে থাকুন!"
 		_banner_lbl.visible = true
-		_banner_timer = 3.2
+		_banner_timer = 2.4
 	)
 	player.kill_scored.connect(func(vname: String, wname: String) -> void:
 		_killfeed_lbl.text = "YOU [%s] eliminated %s!" % [wname, vname]
@@ -620,7 +620,7 @@ func _show_match_end(victory: bool, rank: int, killer_name: String) -> void:
 		GameState.play_ui_sfx("booyah", 1.5, 0.05)
 		_result_title.text = "BOOYAH! #1"
 		_result_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.18))
-		_result_stats.text = "দিনাজপুর রয়্যালের চ্যাম্পিয়ন!\nRank: #1 / %d  |  Kills: %d  |  Damage: %d" % [
+		_result_stats.text = "Rank: #1 / %d  |  Kills: %d  |  Damage: %d" % [
 			_initial_total_players, player.kills, player.total_damage_dealt
 		]
 	else:
@@ -641,8 +641,8 @@ func _refresh_all_hud() -> void:
 		_hp_lbl.text = "%d/%d" % [player.hp, player.max_hp]
 		_medkit_btn.text = " (%d)" % player.medkits
 	else:
-		_hp_lbl.text = "HP %d / %d  |  Vest %d%%  |  [1/2] গান  |  [G] পিঠে গান  |  [C] বসুন/লুকান  |  [M] ম্যাপ" % [player.hp, player.max_hp, player.armor]
-		_medkit_btn.text = "+Medkit (%d) [H]" % player.medkits
+		_hp_lbl.text = "HP %d/%d  |  Vest %d%%" % [player.hp, player.max_hp, player.armor]
+		_medkit_btn.text = " (%d) [H]" % player.medkits
 	_kills_lbl.text = "KILLS: %d" % player.kills
 	_refresh_weapon_hud()
 	_check_alive_and_victory()
@@ -659,8 +659,8 @@ func _refresh_weapon_hud() -> void:
 		_wep1_btn.text = "%s1 [%d]%s" % ["> " if (eq and player.active_slot == 0) else "", player.clip_ammo[0], r0]
 		_wep2_btn.text = "%s2 [%d]%s" % ["> " if (eq and player.active_slot == 1) else "", player.clip_ammo[1], r1]
 	else:
-		_wep1_btn.text = "%s1: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 0) else "", String(w0["name"]), player.clip_ammo[0], int(w0["mag_size"]), r0]
-		_wep2_btn.text = "%s2: %s [%d/%d]%s" % ["> " if (eq and player.active_slot == 1) else "", String(w1["name"]), player.clip_ammo[1], int(w1["mag_size"]), r1]
+		_wep1_btn.text = "%s1: AK [%d]%s" % ["> " if (eq and player.active_slot == 0) else "", player.clip_ammo[0], r0]
+		_wep2_btn.text = "%s2: M1887 [%d]%s" % ["> " if (eq and player.active_slot == 1) else "", player.clip_ammo[1], r1]
 	if _holster_btn != null:
 		if not eq:
 			_holster_btn.text = "> খালি হাত [G]"
@@ -689,11 +689,11 @@ func _refresh_skill_hud(cd_left: float, active_left: float) -> void:
 	var cdata: Dictionary = GameState.get_selected_character()
 	var is_mob: bool = GameState.is_mobile_controls_enabled()
 	if active_left > 0.0:
-		_skill_btn.text = (" %.1fs" % active_left) if is_mob else ("* %s ACTIVE (%.1fs)" % [String(cdata["skill_name"]), active_left])
+		_skill_btn.text = " %.1fs" % active_left
 	elif cd_left > 0.0:
-		_skill_btn.text = (" %ds" % ceili(cd_left)) if is_mob else ("%s (%ds)" % [String(cdata["skill_name"]), ceili(cd_left)])
+		_skill_btn.text = " %ds" % ceili(cd_left)
 	else:
-		_skill_btn.text = " ON" if is_mob else ("* %s Ready [E]" % String(cdata["skill_name"]))
+		_skill_btn.text = " ON" if is_mob else " [E]"
 
 
 func _draw_crosshair() -> void:

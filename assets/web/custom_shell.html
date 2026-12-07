@@ -284,9 +284,9 @@ body {
 		<div id="status">
 			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
 			<div class="dr-loader-card">
-				<div class="dr-logo-badge">Battle Royale • Bangladesh</div>
-				<h1 class="dr-logo-title">DINAJPUR ROYALE</h1>
-				<p id="dr-quote" class="dr-quote">দিনাজপুরের ময়দান প্রস্তুত হচ্ছে — বন্দুক হাতে নামার জন্য তৈরি হোন!</p>
+				<div class="dr-logo-badge">Battle Royale</div>
+				<h1 class="dr-logo-title">BENGAL BATTLEGROUNDS</h1>
+				<p id="dr-quote" class="dr-quote">ময়দান প্রস্তুত হচ্ছে — নামার জন্য তৈরি হোন!</p>
 				<div class="dr-bar-track"><div id="dr-bar-fill" class="dr-bar-fill"></div></div>
 				<div id="dr-pct" class="dr-pct">লোড হচ্ছে... 0%</div>
 			</div>
@@ -304,7 +304,7 @@ body {
 				</div>
 				<div class="lh-badge">Landscape Only</div>
 				<h2 class="lh-title">ফোনটি আড়াআড়ি (Landscape) ঘুরিয়ে নিন</h2>
-				<p class="lh-desc">মোবাইলে খেলতে ফোনটি অবশ্যই আড়াআড়ি (Landscape) করতে হবে।</p>
+				<p class="lh-desc">খেলার জন্য ফোনটি আড়াআড়ি (Landscape) ঘুরিয়ে নিন।</p>
 				<button type="button" id="lh-lock-btn" class="lh-btn-primary">ল্যান্ডস্কেপ ও ফুলস্ক্রিন চালু করুন</button>
 				<p id="lh-ios-tip" class="lh-tip">ফোনের Auto-Rotate (Rotation Lock অফ) করে ফোনটি আড়াআড়ি ধরলেই গেম চালু হবে।</p>
 			</div>
@@ -398,10 +398,10 @@ const engine = new Engine(GODOT_CONFIG);
 	const drQuote = document.getElementById('dr-quote');
 
 	const quotes = [
-		'দিনাজপুরের ময়দান প্রস্তুত হচ্ছে — বন্দুক হাতে নামার জন্য তৈরি হোন!',
-		'টিপস: হাফ-ওয়ালের আড়ালে বসে [Sit] শত্রুর গুলি সহজেই এড়াতে পারবেন।',
-		'টিপস: ল্যান্ডিংয়ের সাথে সাথেই লুট বক্স সংগ্রহ করে প্রস্তুত হোন!',
-		'কান্তজিউ থেকে রামসাগর — শেষ পর্যন্ত টিকে থাকাই আসল জয় (BOOYAH)!'
+		'ময়দান প্রস্তুত হচ্ছে — নামার জন্য তৈরি হোন!',
+		'টিপস: [Sit] বাটনে বসে কভার নিন!',
+		'টিপস: নামার সাথে সাথে লুট বক্স নিন!',
+		'শেষ পর্যন্ত টিকে থাকুন — BOOYAH!'
 	];
 	let qIdx = 0;
 	const quoteTimer = setInterval(function () {
