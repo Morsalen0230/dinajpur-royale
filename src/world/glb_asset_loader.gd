@@ -6,7 +6,15 @@ extends RefCounted
 static var _packed_cache: Dictionary = {}
 static var _trimesh_cache: Dictionary = {}
 static var _clean_weapon_meshes: Dictionary = {}
-static var _prebaked_ak_ps: PackedScene = null
+static var _prebaked_weapon_scenes: Dictionary = {}
+static var _prebaked_loot_box_ps: PackedScene = null
+
+const PREBAKED_WEAPONS: Dictionary = {
+	"ar47":  { "scn": "res://assets/weapons/clean_ak47.scn",  "ref": 1.06 },
+	"ump":   { "scn": "res://assets/weapons/clean_ump.scn",   "ref": 0.78 },
+	"m1887": { "scn": "res://assets/weapons/clean_m1887.scn", "ref": 0.94 },
+	"awm":   { "scn": "res://assets/weapons/clean_awm.scn",   "ref": 1.18 }
+}
 
 
 static func instantiate_raw(res_path: String) -> Node3D:
@@ -112,17 +120,42 @@ static func _prune_unwanted_meshes(node: Node, sub_low: String) -> void:
 			node.free()
 
 
-## Spawns a clean, unskinned 3D weapon mesh (`ak47.glb`) at exact real-world meter length
-## (`target_length = 0.92m`), stripping `ARRAY_BONES`/`ARRAY_WEIGHTS` so GLES3 renders 100% cleanly!
+## Spawns a pre-baked 3D weapon by weapon ID (`ar47`, `ump`, `m1887`, `awm`) in < 0.05ms!
+static func spawn_weapon_by_id(weapon_id: String, scale_mult: float = 1.0) -> Node3D:
+	var wid: String = weapon_id if PREBAKED_WEAPONS.has(weapon_id) else "ar47"
+	var spec: Dictionary = PREBAKED_WEAPONS[wid]
+	var scn_path: String = String(spec["scn"])
+	if not _prebaked_weapon_scenes.has(scn_path) and ResourceLoader.exists(scn_path):
+		_prebaked_weapon_scenes[scn_path] = load(scn_path)
+	var ps: PackedScene = _prebaked_weapon_scenes.get(scn_path, null) as PackedScene
+	if ps != null:
+		var inst: Node3D = ps.instantiate() as Node3D
+		if inst != null:
+			inst.scale = Vector3.ONE * scale_mult
+			return inst
+	return null
+
+
+## Spawns the pre-baked 160-vertex 3D Free Fire Skull Loot Box (`clean_loot_box.scn`)!
+static func spawn_loot_box_model(scale_mult: float = 1.0) -> Node3D:
+	var lb_path: String = "res://assets/models/clean_loot_box.scn"
+	if _prebaked_loot_box_ps == null and ResourceLoader.exists(lb_path):
+		_prebaked_loot_box_ps = load(lb_path) as PackedScene
+	if _prebaked_loot_box_ps != null:
+		var inst: Node3D = _prebaked_loot_box_ps.instantiate() as Node3D
+		if inst != null:
+			inst.scale = Vector3.ONE * scale_mult
+			return inst
+	return null
+
+
+## Spawns a clean, unskinned 3D weapon mesh at exact real-world meter length
 static func spawn_weapon_model(res_path: String, target_length: float = 0.92) -> Node3D:
+	if PREBAKED_WEAPONS.has(res_path):
+		var spec: Dictionary = PREBAKED_WEAPONS[res_path]
+		return spawn_weapon_by_id(res_path, target_length / float(spec["ref"]))
 	if res_path.ends_with("ak47.glb"):
-		if _prebaked_ak_ps == null and ResourceLoader.exists("res://assets/weapons/clean_ak47.scn"):
-			_prebaked_ak_ps = load("res://assets/weapons/clean_ak47.scn") as PackedScene
-		if _prebaked_ak_ps != null:
-			var inst: Node3D = _prebaked_ak_ps.instantiate() as Node3D
-			if inst != null:
-				inst.scale = Vector3.ONE * (target_length / 1.06)
-				return inst
+		return spawn_weapon_by_id("ar47", target_length / 1.06)
 
 	if not _clean_weapon_meshes.has(res_path):
 		var raw_inst: Node3D = instantiate_raw(res_path)

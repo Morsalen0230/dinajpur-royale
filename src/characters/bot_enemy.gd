@@ -69,6 +69,8 @@ func _ready() -> void:
 	rig.scale = Vector3.ONE * 0.64
 	add_child(rig)
 	rig.setup_character(character_id)
+	var bot_weps: Array[String] = ["ar47", "ump", "m1887", "awm"]
+	rig.set_weapon_model(bot_weps[maxi(0, bot_id) % bot_weps.size()])
 	rig.set_shadow_casting(false)
 
 	_hp_label = Label3D.new()
@@ -347,7 +349,7 @@ func _die(killer_name: String, killer_id: int = 0, wep: String = "Rifle") -> voi
 		})
 
 	var drop: LootCrate = LootCrate.new()
-	drop.loot_type = _rng.randi_range(0, 4)
+	drop.loot_type = _rng.randi_range(0, 5)
 	drop.position = global_position
 	get_parent().add_child(drop)
 	bot_eliminated.emit(display_name, killer_name)

@@ -104,6 +104,8 @@ func apply_net_state(d: Dictionary) -> void:
 	_net_move_dir = Vector2(float(d.get("dx", 0.0)), float(d.get("dy", 0.0)))
 	hp = int(d.get("hp", hp))
 	if rig != null:
+		if d.has("wid"):
+			rig.set_weapon_model(String(d.get("wid", "ar47")))
 		rig.set_skill_vfx_active(bool(d.get("skl", false)))
 	_refresh_overhead_label(false)
 

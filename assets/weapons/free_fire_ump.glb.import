@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dqwg6awpctuqk"
-path="res://.godot/imported/clock_tower.glb-8e088140b55ab72d7419243cf038d14d.scn"
+uid="uid://bu1wpbhr78n1k"
+path="res://.godot/imported/free_fire_ump.glb-373998aa6a478585a671044d278e43e2.scn"
 
 [deps]
 
-source_file="res://assets/models/clock_tower.glb"
-dest_files=["res://.godot/imported/clock_tower.glb-8e088140b55ab72d7419243cf038d14d.scn"]
+source_file="res://assets/weapons/free_fire_ump.glb"
+dest_files=["res://.godot/imported/free_fire_ump.glb-373998aa6a478585a671044d278e43e2.scn"]
 
 [params]
 

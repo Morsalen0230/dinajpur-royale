@@ -1,9 +1,11 @@
+# res://src/world/loot_crate.gd
 class_name LootCrate
 extends Area3D
-## Free Fire-style auto-pickup loot crate / supply item on the Dinajpur map.
+## Auto-pickup 3D Free Fire Loot Box (`clean_loot_box.scn`) + floating 3D weapons (`AK`, `UMP`, `M1887`, `AWM`).
 
 enum LootType {
 	WEAPON_AR,
+	WEAPON_SMG,
 	WEAPON_SHOTGUN,
 	WEAPON_SNIPER,
 	MEDKIT,
@@ -34,9 +36,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if collected or _visual_root == null:
 		return
-	_spin_time += delta * 2.2
+	_spin_time += delta * 2.0
 	_visual_root.rotation.y = _spin_time
-	_visual_root.position.y = 0.45 + sin(_spin_time * 1.6) * 0.12
+	_visual_root.position.y = 0.54 + sin(_spin_time * 1.6) * 0.08
 
 
 func _build_visual() -> void:
@@ -47,19 +49,18 @@ func _build_visual() -> void:
 	col_shape.position = Vector3(0.0, 0.6, 0.0)
 	add_child(col_shape)
 
-	# Glowing Free Fire-style ground ring pad
+	var item_color: Color = _get_loot_color()
 	var pad_mesh: CylinderMesh = CylinderMesh.new()
-	pad_mesh.top_radius = 0.85
-	pad_mesh.bottom_radius = 0.95
-	pad_mesh.height = 0.06
+	pad_mesh.top_radius = 0.78
+	pad_mesh.bottom_radius = 0.88
+	pad_mesh.height = 0.05
 	pad_mesh.radial_segments = 16
 	var pad_inst: MeshInstance3D = MeshInstance3D.new()
 	pad_inst.mesh = pad_mesh
-	pad_inst.position = Vector3(0.0, 0.04, 0.0)
+	pad_inst.position = Vector3(0.0, 0.03, 0.0)
 
-	var item_color: Color = _get_loot_color()
 	var pad_mat: StandardMaterial3D = StandardMaterial3D.new()
-	pad_mat.albedo_color = Color(item_color.r, item_color.g, item_color.b, 0.55)
+	pad_mat.albedo_color = Color(item_color.r, item_color.g, item_color.b, 0.52)
 	pad_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pad_inst.material_override = pad_mat
@@ -67,59 +68,62 @@ func _build_visual() -> void:
 	pad_inst.visibility_range_end = 68.0
 	add_child(pad_inst)
 
+	# Authentic 160-vertex 3D Free Fire Skull Loot Box resting on the ground pad!
+	var crate_3d: Node3D = GlbAssetLoader.spawn_loot_box_model(0.95)
+	if crate_3d != null:
+		crate_3d.position = Vector3(0.0, 0.05, 0.0)
+		var c_meshes: Array[MeshInstance3D] = []
+		GlbAssetLoader.collect_meshes(crate_3d, c_meshes)
+		for cmi: MeshInstance3D in c_meshes:
+			cmi.visibility_range_end = 70.0
+		add_child(crate_3d)
+
 	_visual_root = Node3D.new()
-	_visual_root.position = Vector3(0.0, 0.45, 0.0)
+	_visual_root.position = Vector3(0.0, 0.54, 0.0)
 	add_child(_visual_root)
 
-	var box_mat: StandardMaterial3D = StandardMaterial3D.new()
-	box_mat.albedo_color = item_color
-	box_mat.roughness = 0.35
-	box_mat.metallic = 0.25
-
-	var used_glb_gun: bool = false
-	if loot_type in [LootType.WEAPON_AR, LootType.WEAPON_SHOTGUN, LootType.WEAPON_SNIPER]:
-		var w_glb: Node3D = GlbAssetLoader.spawn_weapon_model("res://assets/weapons/ak47.glb", 0.95)
-		if w_glb != null:
+	var wid: String = _get_loot_weapon_id()
+	if wid != "":
+		var w_3d: Node3D = GlbAssetLoader.spawn_weapon_by_id(wid, 0.92)
+		if w_3d != null:
 			var w_meshes: Array[MeshInstance3D] = []
-			GlbAssetLoader.collect_meshes(w_glb, w_meshes)
+			GlbAssetLoader.collect_meshes(w_3d, w_meshes)
 			for wmi: MeshInstance3D in w_meshes:
-				wmi.visibility_range_end = 68.0
-			_visual_root.add_child(w_glb)
-			used_glb_gun = true
-
-	if not used_glb_gun:
-		var box: MeshInstance3D = MeshInstance3D.new()
-		var bmesh: BoxMesh = BoxMesh.new()
-		if loot_type in [LootType.WEAPON_AR, LootType.WEAPON_SHOTGUN, LootType.WEAPON_SNIPER]:
-			bmesh.size = Vector3(0.95, 0.26, 0.32)
-		elif loot_type == LootType.MEDKIT:
-			bmesh.size = Vector3(0.52, 0.38, 0.42)
-		else:
-			bmesh.size = Vector3(0.56, 0.62, 0.28)
-		box.mesh = bmesh
-		box.material_override = box_mat
-		box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		box.visibility_range_end = 68.0
-		_visual_root.add_child(box)
+				wmi.visibility_range_end = 66.0
+			_visual_root.add_child(w_3d)
 
 	var lbl: Label3D = Label3D.new()
 	lbl.text = _get_loot_label()
 	if GameState.ui_font != null:
 		lbl.font = GameState.ui_font
-	lbl.font_size = 26
-	lbl.outline_size = 8
+	lbl.font_size = 24
+	lbl.outline_size = 7
 	lbl.modulate = item_color.lightened(0.35)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.no_depth_test = false
-	lbl.visibility_range_end = 52.0
-	lbl.position = Vector3(0.0, 1.15, 0.0)
+	lbl.visibility_range_end = 48.0
+	lbl.position = Vector3(0.0, 1.02, 0.0)
 	add_child(lbl)
+
+
+func _get_loot_weapon_id() -> String:
+	match loot_type:
+		LootType.WEAPON_AR:
+			return "ar47"
+		LootType.WEAPON_SMG:
+			return "ump"
+		LootType.WEAPON_SHOTGUN:
+			return "m1887"
+		LootType.WEAPON_SNIPER:
+			return "awm"
+	return ""
 
 
 func _get_loot_color() -> Color:
 	match loot_type:
 		LootType.WEAPON_AR:
 			return Color(0.95, 0.50, 0.15)
+		LootType.WEAPON_SMG:
+			return Color(0.32, 0.75, 1.0)
 		LootType.WEAPON_SHOTGUN:
 			return Color(0.92, 0.24, 0.28)
 		LootType.WEAPON_SNIPER:
@@ -134,15 +138,17 @@ func _get_loot_color() -> Color:
 func _get_loot_label() -> String:
 	match loot_type:
 		LootType.WEAPON_AR:
-			return "AK-Dinajpur [AR]"
+			return "AK"
+		LootType.WEAPON_SMG:
+			return "UMP"
 		LootType.WEAPON_SHOTGUN:
-			return "M1887 [Shotgun]"
+			return "M1887"
 		LootType.WEAPON_SNIPER:
-			return "AWM [Sniper]"
+			return "AWM"
 		LootType.MEDKIT:
-			return "+Medkit"
+			return "+HP"
 		LootType.ARMOR_VEST:
-			return "+Vest Lv.3"
+			return "+Vest"
 	return "Loot"
 
 

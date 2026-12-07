@@ -194,11 +194,11 @@ var dinajpur_pois: Array[Dictionary] = [
 	}
 ]
 
-## Weapon Specs (Free Fire inspired)
+## Weapon Specs (All 4 with authentic pre-baked 3D models: AK, UMP, M1887, AWM!)
 var weapons: Dictionary = {
 	"ar47": {
 		"id": "ar47",
-		"name": "AK-Dinajpur (AR)",
+		"name": "AK",
 		"damage": 24,
 		"fire_rate": 0.13,
 		"range": 115.0,
@@ -209,30 +209,43 @@ var weapons: Dictionary = {
 		"fov_zoom": 54.0,
 		"color": Color(0.88, 0.42, 0.16)
 	},
+	"ump": {
+		"id": "ump",
+		"name": "UMP",
+		"damage": 19,
+		"fire_rate": 0.095,
+		"range": 82.0,
+		"mag_size": 36,
+		"reload_time": 1.35,
+		"pellets": 1,
+		"spread": 0.022,
+		"fov_zoom": 58.0,
+		"color": Color(0.32, 0.72, 0.98)
+	},
 	"m1887": {
 		"id": "m1887",
-		"name": "M1887 (Shotgun)",
-		"damage": 15,
-		"fire_rate": 0.62,
+		"name": "M1887",
+		"damage": 16,
+		"fire_rate": 0.60,
 		"range": 38.0,
 		"mag_size": 6,
-		"reload_time": 1.9,
+		"reload_time": 1.85,
 		"pellets": 6,
-		"spread": 0.075,
+		"spread": 0.072,
 		"fov_zoom": 62.0,
 		"color": Color(0.86, 0.22, 0.24)
 	},
 	"awm": {
 		"id": "awm",
-		"name": "AWM-Royale (Sniper)",
-		"damage": 78,
+		"name": "AWM",
+		"damage": 85,
 		"fire_rate": 0.95,
-		"range": 195.0,
+		"range": 210.0,
 		"mag_size": 5,
 		"reload_time": 2.2,
 		"pellets": 1,
 		"spread": 0.003,
-		"fov_zoom": 30.0,
+		"fov_zoom": 28.0,
 		"color": Color(0.26, 0.76, 0.48)
 	}
 }
@@ -329,7 +342,8 @@ func play_3d_sfx_at(context_node: Node, world_pos: Vector3, sfx_key: String, vol
 	sp.unit_size = 11.0
 	sp.max_distance = 68.0
 	sp.attenuation_filter_cutoff_hz = 9500.0
-	tree.current_scene.add_child(sp)
+	var target_parent: Node = tree.current_scene if tree.current_scene != null else tree.root
+	target_parent.add_child(sp)
 	sp.global_position = world_pos
 	sp.finished.connect(sp.queue_free)
 	sp.play(from_sec)
@@ -557,7 +571,7 @@ func _setup_input_actions() -> void:
 	_bind_key("weapon_1", [KEY_1])
 	_bind_key("weapon_2", [KEY_2])
 	_bind_key("weapon_3", [KEY_3])
-	_bind_key("toggle_holster", [KEY_G, KEY_X, KEY_3])
+	_bind_key("toggle_holster", [KEY_G, KEY_X])
 	_bind_key("toggle_map", [KEY_M, KEY_TAB])
 	_bind_mouse("fire", MOUSE_BUTTON_LEFT)
 	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)

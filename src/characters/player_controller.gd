@@ -32,11 +32,11 @@ var medkits: int = 2
 var kills: int = 0
 var total_damage_dealt: int = 0
 
-# Weapons inventory (Slot 0 & Slot 1) + Free Fire Holster/Draw state!
-var weapon_slots: Array[String] = ["ar47", "m1887"]
+# Weapons inventory (3 Weapon Slots: AK, UMP, M1887; plus AWM pickup!) + Free Fire Holster/Draw state!
+var weapon_slots: Array[String] = ["ar47", "ump", "m1887"]
 var active_slot: int = 0
 var is_gun_equipped: bool = false
-var clip_ammo: Array[int] = [30, 6]
+var clip_ammo: Array[int] = [30, 36, 6]
 var fire_cooldown: float = 0.0
 var reload_timer: float = 0.0
 var is_reloading: bool = false
@@ -253,6 +253,8 @@ func _handle_keyboard_shortcuts() -> void:
 		switch_weapon_slot(0)
 	if Input.is_action_just_pressed("weapon_2"):
 		switch_weapon_slot(1)
+	if Input.is_action_just_pressed("weapon_3"):
+		switch_weapon_slot(2)
 
 
 func _update_timers_and_skills(delta: float) -> void:
@@ -430,6 +432,8 @@ func try_fire_weapon() -> void:
 			_fire_sfx.pitch_scale = _sfx_rng.randf_range(0.84, 0.90)
 		elif wid == "awm":
 			_fire_sfx.pitch_scale = _sfx_rng.randf_range(0.75, 0.80)
+		elif wid == "ump":
+			_fire_sfx.pitch_scale = _sfx_rng.randf_range(1.12, 1.20)
 		else:
 			_fire_sfx.pitch_scale = _sfx_rng.randf_range(0.97, 1.05)
 		_fire_sfx.play(0.01)
@@ -540,6 +544,9 @@ func collect_loot(loot_type: int) -> bool:
 		LootCrate.LootType.WEAPON_AR:
 			_equip_picked_weapon("ar47")
 			return true
+		LootCrate.LootType.WEAPON_SMG:
+			_equip_picked_weapon("ump")
+			return true
 		LootCrate.LootType.WEAPON_SHOTGUN:
 			_equip_picked_weapon("m1887")
 			return true
@@ -555,12 +562,15 @@ func _equip_picked_weapon(wid: String) -> void:
 		if weapon_slots[idx] == wid:
 			clip_ammo[idx] = int(wspec["mag_size"])
 			active_slot = idx
+			is_gun_equipped = true
 			_apply_weapon_visual()
 			weapon_updated.emit()
 			return
-	weapon_slots[1] = wid
-	clip_ammo[1] = int(wspec["mag_size"])
-	active_slot = 1
+	var replace_idx: int = clampi(active_slot, 0, weapon_slots.size() - 1)
+	weapon_slots[replace_idx] = wid
+	clip_ammo[replace_idx] = int(wspec["mag_size"])
+	active_slot = replace_idx
+	is_gun_equipped = true
 	_apply_weapon_visual()
 	weapon_updated.emit()
 
@@ -642,7 +652,9 @@ func take_zone_damage(amount: int) -> void:
 
 func _apply_weapon_visual() -> void:
 	if rig != null:
+		var wid: String = weapon_slots[active_slot]
 		var wspec: Dictionary = get_current_weapon_spec()
+		rig.set_weapon_model(wid)
 		rig.set_weapon_tint(wspec["color"] as Color)
 
 

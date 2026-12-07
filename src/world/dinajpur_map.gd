@@ -19,7 +19,7 @@ const CLEAN_PALM_PATH: String = "res://assets/models/clean_palm.scn"
 const CLEAN_DECOR_PATH: String = "res://assets/models/clean_dinajpur_decor.scn"
 
 const PREBAKED_BUILDINGS: Dictionary = {
-	"res://assets/models/clock_tower.glb":     { "scn": "res://assets/models/clean_clock_tower.scn", "ref": 118.0 },
+	"res://assets/models/clock_tower.glb":     { "scn": "res://assets/models/clean_clock_tower.scn", "ref": 92.0 },
 	"res://assets/models/free_fire_house.glb": { "scn": "res://assets/models/clean_ff_house.scn",    "ref": 11.2 },
 	"res://assets/models/motel_building.glb":  { "scn": "res://assets/models/clean_motel.scn",       "ref": 8.6 },
 	"res://assets/models/abandoned_store.glb": { "scn": "res://assets/models/clean_store.scn",       "ref": 23.0 },
@@ -418,10 +418,10 @@ func _instantiate_fast_building(res_path: String, target_metric: float, fit_mode
 
 
 func _build_dinajpur_glb_compounds() -> void:
-	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Authentic 118m Free Fire Clock Tower Compound + Kantajew Shrine!)
+	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Lightweight 92m Free Fire Clock Tower Compound + Kantajew Shrine!)
 	var p_kantajew: Vector3 = GameState.get_poi_by_id("kantajew")["pos"] as Vector3
-	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 118.0, "footprint", 0.0, Vector2(88.0, 108.0), "trimesh", 260.0)
-	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 58.0, p_kantajew.z + 46.0, 0.0))
+	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 92.0, "footprint", 0.0, Vector2(44.0, 34.0), "trimesh", 260.0)
+	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 54.0, p_kantajew.z + 42.0, 0.0))
 	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 56.0, p_kantajew.z - 42.0), 10.5, "height", -35.0, Vector2(16.0, 16.0))
 
 	# 2. দিনাজপুর রাজবাড়ী (NW: Grand Colorful Palace Row + Free Fire Houses)
@@ -579,8 +579,8 @@ func _decorate_dinajpur_landmarks_and_villages() -> void:
 	_queue_decor("watchtower",     Vector2(pk.x - 52.0, pk.z - 46.0), 35.0)
 	_queue_decor("military_truck", Vector2(pk.x - 46.0, pk.z - 34.0), 25.0)
 	_queue_decor("suv_vehicle",    Vector2(pk.x + 48.0, pk.z + 38.0), -55.0)
-	_queue_decor("gate",           Vector2(pk.x - 46.0, pk.z + 34.0), 40.0, 1.0, "none", false)
-	_queue_decor("booth",          Vector2(pk.x - 42.0, pk.z + 32.0), 40.0, 1.0, "box", false)
+	_queue_decor("gate",           Vector2(pk.x - 42.0, pk.z + 39.0), 40.0, 1.0, "none", false)
+	_queue_decor("booth",          Vector2(pk.x - 38.0, pk.z + 38.0), 40.0, 1.0, "box", false)
 	for hw: Array in [
 		[Vector2(pk.x - 46.0, pk.z + 10.0), 90.0, "halfwall"],
 		[Vector2(pk.x + 48.0, pk.z + 12.0), 85.0, "sandbag"],
@@ -912,8 +912,9 @@ func _spawn_map_loot() -> void:
 			var lpos: Vector3 = find_dry_land_pos(base.x + cos(angle) * dist, base.z + sin(angle) * dist, 0.05)
 			var crate: LootCrate = LootCrate.new()
 			crate.crate_id = next_cid
+			var ltype: int = (next_cid + rng.randi_range(0, 1)) % 6 if i < 4 else rng.randi_range(0, 5)
 			next_cid += 1
-			crate.loot_type = rng.randi_range(0, 4)
+			crate.loot_type = ltype
 			crate.position = lpos
 			loot_container.add_child(crate)
 

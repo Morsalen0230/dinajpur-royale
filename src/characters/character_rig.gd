@@ -38,6 +38,8 @@ var _rhand_bone_idx: int = -1
 var _lhand_bone_idx: int = -1
 var _spine_bone_idx: int = -1
 var _gun_holder: Node3D
+var _active_weapon_visual: Node3D
+var current_weapon_id: String = "ar47"
 var _muzzle_node: Marker3D
 var _muzzle_flash_mesh: MeshInstance3D
 var _parachute_node: Node3D
@@ -66,6 +68,7 @@ func setup_character(char_id: String, show_weapon: bool = true) -> void:
 	_lhand_bone_idx = -1
 	_spine_bone_idx = -1
 	_gun_holder = null
+	_active_weapon_visual = null
 	using_custom_glb = false
 
 	_body_root = Node3D.new()
@@ -549,28 +552,49 @@ func _attach_weapon_rig() -> void:
 			_spine_bone_idx = _skeleton.find_bone("mixamorig_Spine1")
 
 	_gun_holder = Node3D.new()
-	_gun_holder.name = "AKHolder"
+	_gun_holder.name = "WeaponHolder"
 	_gun_holder.position = Vector3(0.06, 1.34, -0.34)
 	add_child(_gun_holder)
-
-	var ak_model: Node3D = null
-	if _clean_ak_scene == null and ResourceLoader.exists(CLEAN_AK47_PATH):
-		_clean_ak_scene = load(CLEAN_AK47_PATH) as PackedScene
-	if _clean_ak_scene != null:
-		ak_model = _clean_ak_scene.instantiate() as Node3D
-	else:
-		ak_model = GlbAssetLoader.spawn_weapon_model("res://assets/weapons/ak47.glb", 1.06)
-	if ak_model != null:
-		var ak_meshes: Array[MeshInstance3D] = []
-		GlbAssetLoader.collect_meshes(ak_model, ak_meshes)
-		for ami: MeshInstance3D in ak_meshes:
-			ami.visibility_range_end = 85.0
-		_gun_holder.add_child(ak_model)
 
 	_muzzle_node = Marker3D.new()
 	_muzzle_node.position = Vector3(0.0, 0.04, -0.52)
 	_gun_holder.add_child(_muzzle_node)
 	_build_muzzle_flash()
+
+	set_weapon_model(current_weapon_id, true)
+
+
+func set_weapon_model(weapon_id: String, force_rebuild: bool = false) -> void:
+	var target_id: String = weapon_id if weapon_id in ["ar47", "ump", "m1887", "awm"] else "ar47"
+	if not force_rebuild and target_id == current_weapon_id and _active_weapon_visual != null:
+		return
+	current_weapon_id = target_id
+	if _gun_holder == null:
+		return
+	if _active_weapon_visual != null and is_instance_valid(_active_weapon_visual):
+		_gun_holder.remove_child(_active_weapon_visual)
+		_active_weapon_visual.queue_free()
+		_active_weapon_visual = null
+
+	var w_model: Node3D = GlbAssetLoader.spawn_weapon_by_id(target_id)
+	if w_model != null:
+		var w_meshes: Array[MeshInstance3D] = []
+		GlbAssetLoader.collect_meshes(w_model, w_meshes)
+		for wmi: MeshInstance3D in w_meshes:
+			wmi.visibility_range_end = 88.0
+		_gun_holder.add_child(w_model)
+		_active_weapon_visual = w_model
+
+	if _muzzle_node != null:
+		match target_id:
+			"awm":
+				_muzzle_node.position = Vector3(0.0, 0.03, -0.59)
+			"m1887":
+				_muzzle_node.position = Vector3(0.0, 0.04, -0.47)
+			"ump":
+				_muzzle_node.position = Vector3(0.0, 0.04, -0.39)
+			_:
+				_muzzle_node.position = Vector3(0.0, 0.04, -0.52)
 
 
 func get_muzzle_global_pos() -> Vector3:

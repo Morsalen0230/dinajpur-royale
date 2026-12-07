@@ -31,6 +31,7 @@ var _hp_lbl: Label
 var _armor_bar: ProgressBar
 var _wep1_btn: Button
 var _wep2_btn: Button
+var _wep3_btn: Button
 var _holster_btn: Button
 var _crouch_btn: Button
 var _mob_crouch_btn: Button
@@ -294,16 +295,22 @@ func _build_battle_hud() -> void:
 
 	var is_mob: bool = GameState.is_mobile_controls_enabled()
 	_wep1_btn = _hud_btn("1: AK", Color(0.22, 0.30, 0.44))
-	_wep1_btn.custom_minimum_size = Vector2(145 if is_mob else 235, 34 if is_mob else 38)
-	_attach_icon_to_btn(_wep1_btn, "gun", Color(1.0, 0.85, 0.35), Vector2(20, 20), false)
+	_wep1_btn.custom_minimum_size = Vector2(145 if is_mob else 215, 30 if is_mob else 34)
+	_attach_icon_to_btn(_wep1_btn, "gun", Color(1.0, 0.85, 0.35), Vector2(18, 18), false)
 	_wep1_btn.pressed.connect(func() -> void: player.switch_weapon_slot(0))
 	tr_vbox.add_child(_wep1_btn)
 
-	_wep2_btn = _hud_btn("2: M1887", Color(0.16, 0.20, 0.28))
-	_wep2_btn.custom_minimum_size = Vector2(145 if is_mob else 235, 32 if is_mob else 36)
-	_attach_icon_to_btn(_wep2_btn, "gun", Color(0.78, 0.86, 1.0), Vector2(20, 20), false)
+	_wep2_btn = _hud_btn("2: UMP", Color(0.16, 0.22, 0.32))
+	_wep2_btn.custom_minimum_size = Vector2(145 if is_mob else 215, 30 if is_mob else 34)
+	_attach_icon_to_btn(_wep2_btn, "gun", Color(0.55, 0.85, 1.0), Vector2(18, 18), false)
 	_wep2_btn.pressed.connect(func() -> void: player.switch_weapon_slot(1))
 	tr_vbox.add_child(_wep2_btn)
+
+	_wep3_btn = _hud_btn("3: M1887", Color(0.16, 0.20, 0.28))
+	_wep3_btn.custom_minimum_size = Vector2(145 if is_mob else 215, 30 if is_mob else 34)
+	_attach_icon_to_btn(_wep3_btn, "gun", Color(0.95, 0.62, 0.65), Vector2(18, 18), false)
+	_wep3_btn.pressed.connect(func() -> void: player.switch_weapon_slot(2))
+	tr_vbox.add_child(_wep3_btn)
 
 	_holster_btn = _hud_btn("" if is_mob else "খালি হাত [G]", Color(0.55, 0.34, 0.14))
 	_holster_btn.custom_minimum_size = Vector2(145 if is_mob else 235, 32 if is_mob else 34)
@@ -468,7 +475,7 @@ func _build_battle_hud() -> void:
 	_mob_wep_btn.offset_top = -220
 	_mob_wep_btn.offset_right = -212
 	_mob_wep_btn.offset_bottom = -164
-	_mob_wep_btn.pressed.connect(func() -> void: player.switch_weapon_slot(1 if player.active_slot == 0 else 0))
+	_mob_wep_btn.pressed.connect(func() -> void: player.switch_weapon_slot((player.active_slot + 1) % player.weapon_slots.size()))
 	_mobile_layer.add_child(_mob_wep_btn)
 
 	# 8. Fullscreen Dinajpur Bermuda Map Modal (Press M or Tap Minimap)
@@ -649,18 +656,21 @@ func _refresh_all_hud() -> void:
 
 
 func _refresh_weapon_hud() -> void:
-	var w0: Dictionary = GameState.weapons[player.weapon_slots[0]]
-	var w1: Dictionary = GameState.weapons[player.weapon_slots[1]]
 	var eq: bool = player.is_gun_equipped
 	var is_mob: bool = GameState.is_mobile_controls_enabled()
-	var r0: String = " ..." if (eq and player.is_reloading and player.active_slot == 0) else ""
-	var r1: String = " ..." if (eq and player.is_reloading and player.active_slot == 1) else ""
-	if is_mob:
-		_wep1_btn.text = "%s1 [%d]%s" % ["> " if (eq and player.active_slot == 0) else "", player.clip_ammo[0], r0]
-		_wep2_btn.text = "%s2 [%d]%s" % ["> " if (eq and player.active_slot == 1) else "", player.clip_ammo[1], r1]
-	else:
-		_wep1_btn.text = "%s1: AK [%d]%s" % ["> " if (eq and player.active_slot == 0) else "", player.clip_ammo[0], r0]
-		_wep2_btn.text = "%s2: M1887 [%d]%s" % ["> " if (eq and player.active_slot == 1) else "", player.clip_ammo[1], r1]
+	var btns: Array[Button] = [_wep1_btn, _wep2_btn, _wep3_btn]
+	for idx: int in range(mini(btns.size(), player.weapon_slots.size())):
+		var b: Button = btns[idx]
+		if b == null:
+			continue
+		var wspec: Dictionary = GameState.weapons.get(player.weapon_slots[idx], GameState.weapons["ar47"])
+		var wname: String = String(wspec["name"])
+		var r_txt: String = " ..." if (eq and player.is_reloading and player.active_slot == idx) else ""
+		var act_p: String = "> " if (eq and player.active_slot == idx) else ""
+		if is_mob:
+			b.text = "%s%s [%d]%s" % [act_p, wname, player.clip_ammo[idx], r_txt]
+		else:
+			b.text = "%s%d: %s [%d]%s" % [act_p, idx + 1, wname, player.clip_ammo[idx], r_txt]
 	if _holster_btn != null:
 		if not eq:
 			_holster_btn.text = "> খালি হাত [G]"
@@ -758,6 +768,7 @@ func _process_network_sync(delta: float) -> void:
 				"sky": player.is_skydiving,
 				"wtr": in_wtr,
 				"gun": player.is_gun_equipped,
+				"wid": player.weapon_slots[player.active_slot],
 				"dx": snappedf(player.last_input_dir.x, 0.05),
 				"dy": snappedf(player.last_input_dir.y, 0.05),
 				"hp": player.hp,
