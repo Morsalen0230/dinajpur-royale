@@ -15,7 +15,7 @@ const CLEAN_TERRAIN_PATH: String = "res://assets/models/clean_terrain.scn"
 const TERRAIN_HEIGHTS_PATH: String = "res://assets/models/terrain_heights.bin"
 const CLEAN_PALM_PATH: String = "res://assets/models/clean_palm.scn"
 const PREBAKED_BUILDINGS: Dictionary = {
-	"res://assets/models/clock_tower.glb":     { "scn": "res://assets/models/clean_clock_tower.scn", "ref": 78.0 },
+	"res://assets/models/clock_tower.glb":     { "scn": "res://assets/models/clean_clock_tower.scn", "ref": 118.0 },
 	"res://assets/models/free_fire_house.glb": { "scn": "res://assets/models/clean_ff_house.scn",    "ref": 11.2 },
 	"res://assets/models/motel_building.glb":  { "scn": "res://assets/models/clean_motel.scn",       "ref": 8.6 },
 	"res://assets/models/abandoned_store.glb": { "scn": "res://assets/models/clean_store.scn",       "ref": 23.0 },
@@ -357,11 +357,11 @@ func _instantiate_fast_building(res_path: String, target_metric: float, fit_mode
 
 
 func _build_dinajpur_glb_compounds() -> void:
-	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Authentic Free Fire Clock Tower + Kantajew Shrine!)
+	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Authentic 118m Free Fire Clock Tower Compound + Kantajew Shrine!)
 	var p_kantajew: Vector3 = GameState.get_poi_by_id("kantajew")["pos"] as Vector3
-	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 62.0, "footprint", 0.0, Vector2(46.0, 54.0), "trimesh", 250.0)
-	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 42.0, p_kantajew.z + 34.0, 0.0))
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 44.0, p_kantajew.z - 28.0), 11.2, "height", -35.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 118.0, "footprint", 0.0, Vector2(88.0, 108.0), "trimesh", 260.0)
+	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 58.0, p_kantajew.z + 46.0, 0.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 56.0, p_kantajew.z - 42.0), 10.5, "height", -35.0, Vector2(16.0, 16.0))
 
 	# 2. দিনাজপুর রাজবাড়ী (NW: Grand Colorful Palace Row + Free Fire Houses)
 	var p_rajbari: Vector3 = GameState.get_poi_by_id("rajbari")["pos"] as Vector3

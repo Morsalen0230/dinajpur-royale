@@ -162,7 +162,7 @@ var dinajpur_pois: Array[Dictionary] = [
 		"id": "punarbhaba",
 		"name": "পুনর্ভবা ব্রিজ",
 		"en_name": "Punarbhaba Bridge",
-		"pos": Vector3(36.0, 0.0, -14.0),
+		"pos": Vector3(74.0, 0.0, -34.0),
 		"tier": "CHOKEPOINT",
 		"color": Color(0.32, 0.74, 0.92),
 		"radius": 24.0

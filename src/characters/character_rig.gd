@@ -81,7 +81,6 @@ func setup_character(char_id: String, show_weapon: bool = true) -> void:
 	if model_inst != null:
 		using_custom_glb = true
 		model_inst.rotation_degrees.y = 180.0
-		model_inst.scale = Vector3.ONE * 0.90
 		_strip_micro_face_meshes(model_inst)
 		_body_root.add_child(model_inst)
 		_skeleton = _find_skeleton(model_inst)
@@ -625,20 +624,22 @@ func _update_weapon_attachment(skydiving: bool, in_water: bool, gun_in_hands: bo
 		return
 
 	_gun_holder.visible = true
+	var s_f: float = clampf(global_transform.basis.get_scale().x, 0.35, 2.0)
 	if gun_in_hands and not in_water and _rhand_bone_idx >= 0:
 		var rhand_pos: Vector3 = (_skeleton.global_transform * _skeleton.get_bone_global_pose(_rhand_bone_idx)).origin
 		if _lhand_bone_idx >= 0 and _reload_anim_timer <= 0.0:
 			var lhand_pos: Vector3 = (_skeleton.global_transform * _skeleton.get_bone_global_pose(_lhand_bone_idx)).origin
 			var barrel_dir: Vector3 = (lhand_pos - rhand_pos)
-			if barrel_dir.length_squared() > 0.002:
+			if barrel_dir.length_squared() > 0.0008:
 				var fwd_n: Vector3 = barrel_dir.normalized()
-				var grip_center: Vector3 = rhand_pos + fwd_n * 0.28 + Vector3(0.0, 0.03, 0.0)
+				var grip_center: Vector3 = rhand_pos + fwd_n * (0.28 * s_f) + Vector3(0.0, 0.03 * s_f, 0.0)
 				_gun_holder.look_at_from_position(grip_center, grip_center + fwd_n * 1.0, Vector3.UP)
+				_gun_holder.scale = Vector3.ONE
 				return
 		_gun_holder.global_position = rhand_pos + global_transform.basis * Vector3(0.0, 0.02, -0.24)
 		_gun_holder.global_basis = global_transform.basis
 	else:
-		# Free Fire Diagonal Back Sling attached directly to `mixamorig_Spine2` pose so it even rolls with his back during Parkour Roll!
+		# Free Fire Diagonal Back Sling attached directly to `mixamorig_Spine2` pose!
 		if _spine_bone_idx >= 0:
 			var spine_xf: Transform3D = _skeleton.global_transform * _skeleton.get_bone_global_pose(_spine_bone_idx).orthonormalized()
 			_gun_holder.global_position = spine_xf.origin - spine_xf.basis.z * 0.16 + spine_xf.basis.y * 0.04

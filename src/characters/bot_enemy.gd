@@ -59,13 +59,14 @@ func _ready() -> void:
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.27
-	cap.height = 1.56
+	cap.radius = 0.19
+	cap.height = 1.12
 	col.shape = cap
-	col.position = Vector3(0.0, 0.78, 0.0)
+	col.position = Vector3(0.0, 0.56, 0.0)
 	add_child(col)
 
 	rig = CharacterRig.new()
+	rig.scale = Vector3.ONE * 0.64
 	add_child(rig)
 	rig.setup_character(character_id)
 	rig.set_shadow_casting(false)
@@ -74,12 +75,12 @@ func _ready() -> void:
 	_hp_label.text = display_name
 	if GameState.ui_font != null:
 		_hp_label.font = GameState.ui_font
-	_hp_label.font_size = 24
-	_hp_label.outline_size = 8
+	_hp_label.font_size = 22
+	_hp_label.outline_size = 7
 	_hp_label.modulate = Color(1.0, 0.42, 0.36)
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_label.visibility_range_end = 52.0
-	_hp_label.position = Vector3(0.0, 2.15, 0.0)
+	_hp_label.position = Vector3(0.0, 1.42, 0.0)
 	add_child(_hp_label)
 
 	var vis_notif: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
@@ -205,8 +206,8 @@ func _evaluate_ai_goal() -> void:
 
 func _has_line_of_sight(target: Node3D) -> bool:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var from_pt: Vector3 = global_position + Vector3(0.0, 1.45, 0.0)
-	var to_pt: Vector3 = target.global_position + Vector3(0.0, 1.20, 0.0)
+	var from_pt: Vector3 = global_position + Vector3(0.0, 0.96, 0.0)
+	var to_pt: Vector3 = target.global_position + Vector3(0.0, 0.78, 0.0)
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from_pt, to_pt, 1 | 2)
 	q.exclude = [get_rid()]
 	var hit: Dictionary = space.intersect_ray(q)
@@ -217,9 +218,9 @@ func _fire_at_target(target: Node3D) -> void:
 	rig.trigger_fire_recoil()
 	var muzzle: Vector3 = rig.get_muzzle_global_pos()
 	var aim_pt: Vector3 = target.global_position + Vector3(
-		_rng.randf_range(-0.65, 0.65),
-		1.15 + _rng.randf_range(-0.35, 0.35),
-		_rng.randf_range(-0.65, 0.65)
+		_rng.randf_range(-0.45, 0.45),
+		0.75 + _rng.randf_range(-0.25, 0.25),
+		_rng.randf_range(-0.45, 0.45)
 	)
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(muzzle, muzzle + (aim_pt - muzzle).normalized() * 68.0, 1 | 2)

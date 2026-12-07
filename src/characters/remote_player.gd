@@ -41,13 +41,14 @@ func _ready() -> void:
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	var cap: CapsuleShape3D = CapsuleShape3D.new()
-	cap.radius = 0.30
-	cap.height = 1.58
+	cap.radius = 0.20
+	cap.height = 1.14
 	col.shape = cap
-	col.position = Vector3(0.0, 0.79, 0.0)
+	col.position = Vector3(0.0, 0.57, 0.0)
 	add_child(col)
 
 	rig = CharacterRig.new()
+	rig.scale = Vector3.ONE * 0.64
 	add_child(rig)
 	rig.setup_character(character_id, true)
 
@@ -59,7 +60,7 @@ func _ready() -> void:
 	_name_label.outline_size = 9
 	_name_label.modulate = Color(0.35, 0.95, 1.0)
 	_name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_name_label.position = Vector3(0.0, 2.18, 0.0)
+	_name_label.position = Vector3(0.0, 1.45, 0.0)
 	add_child(_name_label)
 
 

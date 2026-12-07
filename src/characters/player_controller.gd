@@ -88,6 +88,7 @@ func _ready() -> void:
 	_build_collider_and_camera()
 
 	rig = CharacterRig.new()
+	rig.scale = Vector3.ONE * 0.64
 	add_child(rig)
 	rig.setup_character(character_id)
 	_apply_weapon_visual()
@@ -336,11 +337,11 @@ func _sync_capsule_crouch() -> void:
 	if _cap_shape == null or _col_shape == null:
 		return
 	if is_crouching:
-		_cap_shape.height = 1.06
-		_col_shape.position.y = 0.53
+		_cap_shape.height = 0.76
+		_col_shape.position.y = 0.38
 	else:
-		_cap_shape.height = 1.56
-		_col_shape.position.y = 0.78
+		_cap_shape.height = 1.12
+		_col_shape.position.y = 0.56
 
 
 func trigger_jump() -> void:
@@ -438,7 +439,7 @@ func try_fire_weapon() -> void:
 			var collider: Object = hit["collider"]
 			if collider != null and collider.has_method("take_bullet_damage"):
 				var hit_y: float = end_pt.y - (collider as Node3D).global_position.y
-				var is_headshot: bool = hit_y > 1.42
+				var is_headshot: bool = hit_y > 0.94
 				var final_dmg: int = int(float(base_dmg) * 1.65) if is_headshot else base_dmg
 				total_damage_dealt += final_dmg
 				var died: bool = bool(collider.call("take_bullet_damage", final_dmg, self, is_headshot))
@@ -612,21 +613,21 @@ func _apply_weapon_visual() -> void:
 func _build_collider_and_camera() -> void:
 	_col_shape = CollisionShape3D.new()
 	_cap_shape = CapsuleShape3D.new()
-	_cap_shape.radius = 0.27
-	_cap_shape.height = 1.56
+	_cap_shape.radius = 0.18
+	_cap_shape.height = 1.12
 	_col_shape.shape = _cap_shape
-	_col_shape.position = Vector3(0.0, 0.78, 0.0)
+	_col_shape.position = Vector3(0.0, 0.56, 0.0)
 	add_child(_col_shape)
 
 	camera_pivot = Node3D.new()
-	camera_pivot.position = Vector3(0.0, 1.48, 0.0)
+	camera_pivot.position = Vector3(0.0, 1.05, 0.0)
 	camera_pivot.rotation.x = _pitch
 	add_child(camera_pivot)
 
 	spring_arm = SpringArm3D.new()
-	spring_arm.spring_length = 3.45
+	spring_arm.spring_length = 2.45
 	spring_arm.collision_mask = 1
-	spring_arm.position = Vector3(0.50, 0.14, 0.0)
+	spring_arm.position = Vector3(0.36, 0.10, 0.0)
 	camera_pivot.add_child(spring_arm)
 
 	camera = Camera3D.new()
