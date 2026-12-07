@@ -412,6 +412,7 @@ func _build_battle_hud() -> void:
 		player.mobile_sprinting = not player.mobile_sprinting
 		_refresh_weapon_hud()
 	)
+	_enable_multitouch_on_btn(_mob_sprint_btn)
 	_mobile_layer.add_child(_mob_sprint_btn)
 
 	# Big Free Fire Right-Side Icon Action Cluster (Zero text clutter!)
@@ -423,6 +424,7 @@ func _build_battle_hud() -> void:
 	fire_btn.offset_bottom = -84
 	fire_btn.button_down.connect(func() -> void: player.mobile_firing = true)
 	fire_btn.button_up.connect(func() -> void: player.mobile_firing = false)
+	_enable_multitouch_on_btn(fire_btn, true)
 	_mobile_layer.add_child(fire_btn)
 
 	var scope_btn: Button = _icon_circle_btn("scope", Color(0.18, 0.38, 0.64), Color.WHITE, Vector2(64, 64))
@@ -432,6 +434,7 @@ func _build_battle_hud() -> void:
 	scope_btn.offset_right = -24
 	scope_btn.offset_bottom = -210
 	scope_btn.pressed.connect(func() -> void: player.toggle_scope())
+	_enable_multitouch_on_btn(scope_btn)
 	_mobile_layer.add_child(scope_btn)
 
 	var jump_btn: Button = _icon_circle_btn("jump", Color(0.20, 0.50, 0.36), Color.WHITE, Vector2(64, 64))
@@ -441,6 +444,7 @@ func _build_battle_hud() -> void:
 	jump_btn.offset_right = -24
 	jump_btn.offset_bottom = -134
 	jump_btn.pressed.connect(func() -> void: player.trigger_jump())
+	_enable_multitouch_on_btn(jump_btn)
 	_mobile_layer.add_child(jump_btn)
 
 	_mob_crouch_btn = _icon_circle_btn("sit", Color(0.24, 0.32, 0.46), Color.WHITE, Vector2(64, 64))
@@ -450,6 +454,7 @@ func _build_battle_hud() -> void:
 	_mob_crouch_btn.offset_right = -24
 	_mob_crouch_btn.offset_bottom = -58
 	_mob_crouch_btn.pressed.connect(func() -> void: player.toggle_crouch())
+	_enable_multitouch_on_btn(_mob_crouch_btn)
 	_mobile_layer.add_child(_mob_crouch_btn)
 
 	var reload_btn: Button = _icon_circle_btn("reload", Color(0.46, 0.34, 0.16), Color.WHITE, Vector2(60, 60))
@@ -459,6 +464,7 @@ func _build_battle_hud() -> void:
 	reload_btn.offset_right = -130
 	reload_btn.offset_bottom = -198
 	reload_btn.pressed.connect(func() -> void: player.start_reload())
+	_enable_multitouch_on_btn(reload_btn)
 	_mobile_layer.add_child(reload_btn)
 
 	_mob_holster_btn = _icon_circle_btn("fist", Color(0.55, 0.34, 0.14), Color.WHITE, Vector2(56, 56))
@@ -468,6 +474,7 @@ func _build_battle_hud() -> void:
 	_mob_holster_btn.offset_right = -212
 	_mob_holster_btn.offset_bottom = -96
 	_mob_holster_btn.pressed.connect(func() -> void: player.toggle_gun_holster())
+	_enable_multitouch_on_btn(_mob_holster_btn)
 	_mobile_layer.add_child(_mob_holster_btn)
 
 	_mob_wep_btn = _icon_circle_btn("gun", Color(0.22, 0.34, 0.52), Color(1.0, 0.85, 0.30), Vector2(56, 56))
@@ -477,6 +484,7 @@ func _build_battle_hud() -> void:
 	_mob_wep_btn.offset_right = -212
 	_mob_wep_btn.offset_bottom = -164
 	_mob_wep_btn.pressed.connect(func() -> void: player.switch_weapon_slot((player.active_slot + 1) % player.weapon_slots.size()))
+	_enable_multitouch_on_btn(_mob_wep_btn)
 	_mobile_layer.add_child(_mob_wep_btn)
 
 	# 8. Fullscreen Dinajpur Bermuda Map Modal (Press M or Tap Minimap)
@@ -979,6 +987,23 @@ func _hud_btn(txt: String, bg: Color) -> Button:
 	b.add_theme_color_override("font_color", Color.WHITE)
 	b.add_theme_font_size_override("font_size", 13)
 	return b
+
+
+func _enable_multitouch_on_btn(btn: Button, is_hold_btn: bool = false) -> void:
+	btn.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventScreenTouch:
+			var st: InputEventScreenTouch = ev as InputEventScreenTouch
+			# Touch index 0 is already converted to mouse by emulate_mouse_from_touch=true;
+			# handle index > 0 directly so multi-touch (joystick + fire/jump/sit) always works!
+			if st.index > 0:
+				if st.pressed:
+					btn.button_down.emit()
+					if not is_hold_btn:
+						btn.pressed.emit()
+				else:
+					btn.button_up.emit()
+				btn.accept_event()
+	)
 
 
 func _icon_circle_btn(icon_name: String, bg: Color, icon_col: Color, btn_sz: Vector2) -> Button:
