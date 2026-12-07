@@ -119,9 +119,12 @@ func play_remote_action(act: String, extra: Dictionary) -> void:
 				float(extra.get("ey", global_position.y + 1.2)),
 				float(extra.get("ez", global_position.z))
 			)
-			BulletTracer.spawn(get_parent(), rig.get_muzzle_global_pos(), end_pt, Color(1.0, 0.78, 0.25))
+			var muz: Vector3 = rig.get_muzzle_global_pos()
+			BulletTracer.spawn(get_parent(), muz, end_pt, Color(1.0, 0.78, 0.25))
+			GameState.play_3d_sfx_at(self, muz, "fire", -4.0, 1.0, 0.01)
 		"reload":
 			rig.trigger_reload_animation(float(extra.get("dur", 1.7)))
+			GameState.play_3d_sfx_at(self, global_position + Vector3(0.0, 0.9, 0.0), "reload", -5.0, 1.0, 0.22)
 		"land":
 			rig.trigger_hard_landing()
 

@@ -68,6 +68,10 @@ var _cap_shape: CapsuleShape3D
 var camera_pivot: Node3D
 var spring_arm: SpringArm3D
 var camera: Camera3D
+var _fire_sfx: AudioStreamPlayer
+var _reload_sfx: AudioStreamPlayer
+var _walk_sfx: AudioStreamPlayer
+var _sfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _yaw: float = 0.0
 var _pitch: float = -0.14
@@ -85,7 +89,9 @@ func _ready() -> void:
 	safe_margin = 0.05
 
 	character_id = GameState.selected_character_id
+	_sfx_rng.randomize()
 	_build_collider_and_camera()
+	_setup_player_audio()
 
 	rig = CharacterRig.new()
 	rig.scale = Vector3.ONE * 0.64
@@ -131,6 +137,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_alive:
+		_update_footstep_audio(0.0)
 		return
 
 	_update_timers_and_skills(delta)
@@ -160,6 +167,7 @@ func _physics_process(delta: float) -> void:
 		world_dir = world_dir.normalized()
 
 	if is_skydiving:
+		_update_footstep_audio(0.0)
 		velocity.y = -9.5
 		velocity.x = world_dir.x * 14.0
 		velocity.z = world_dir.z * 14.0
@@ -226,6 +234,7 @@ func _physics_process(delta: float) -> void:
 	if parent_match != null and parent_match.get("map_node") != null:
 		var mnode: Node = parent_match.get("map_node")
 		in_water = global_position.y <= float(mnode.get("water_level_y")) + 0.22
+	_update_footstep_audio(horiz_speed)
 	rig.update_animation(delta, horiz_speed, is_on_floor(), is_crouching, false, in_water, is_gun_equipped, input_dir)
 
 
@@ -293,6 +302,8 @@ func switch_weapon_slot(slot_idx: int) -> void:
 	active_slot = slot_idx
 	is_gun_equipped = true
 	is_reloading = false
+	if _reload_sfx != null and _reload_sfx.playing:
+		_reload_sfx.stop()
 	rig.cancel_reload_animation()
 	is_scoped = false
 	_apply_weapon_visual()
@@ -306,6 +317,8 @@ func toggle_gun_holster() -> void:
 	if not is_gun_equipped:
 		is_scoped = false
 		is_reloading = false
+		if _reload_sfx != null and _reload_sfx.playing:
+			_reload_sfx.stop()
 		rig.cancel_reload_animation()
 	weapon_updated.emit()
 
@@ -317,6 +330,8 @@ func set_gun_holstered(holstered: bool) -> void:
 	if not is_gun_equipped:
 		is_scoped = false
 		is_reloading = false
+		if _reload_sfx != null and _reload_sfx.playing:
+			_reload_sfx.stop()
 		rig.cancel_reload_animation()
 	weapon_updated.emit()
 
@@ -369,6 +384,9 @@ func start_reload() -> void:
 	is_reloading = true
 	is_scoped = false
 	reload_timer = float(wspec["reload_time"])
+	if _reload_sfx != null and _reload_sfx.stream != null:
+		_reload_sfx.pitch_scale = 1.0
+		_reload_sfx.play(0.22)
 	rig.trigger_reload_animation(reload_timer)
 	net_action_triggered.emit("reload", {"dur": reload_timer})
 	weapon_updated.emit()
@@ -406,6 +424,15 @@ func try_fire_weapon() -> void:
 	var wspec: Dictionary = get_current_weapon_spec()
 	clip_ammo[active_slot] -= 1
 	fire_cooldown = float(wspec["fire_rate"])
+	if _fire_sfx != null and _fire_sfx.stream != null:
+		var wid: String = String(wspec.get("id", "ar47"))
+		if wid == "m1887":
+			_fire_sfx.pitch_scale = _sfx_rng.randf_range(0.84, 0.90)
+		elif wid == "awm":
+			_fire_sfx.pitch_scale = _sfx_rng.randf_range(0.75, 0.80)
+		else:
+			_fire_sfx.pitch_scale = _sfx_rng.randf_range(0.97, 1.05)
+		_fire_sfx.play(0.01)
 	rig.trigger_fire_recoil()
 	weapon_updated.emit()
 
@@ -557,6 +584,7 @@ func take_bullet_damage(amount: int, attacker: Node, _headshot: bool = false) ->
 
 	if hp <= 0:
 		is_alive = false
+		stop_all_loop_sfx()
 		rig.play_death_animation()
 		var kname: String = "Blue Zone"
 		if attacker != null and is_instance_valid(attacker):
@@ -580,6 +608,7 @@ func apply_network_damage(raw_dmg: int, killer_id: int, killer_name: String, wea
 	stats_updated.emit()
 	if hp <= 0:
 		is_alive = false
+		stop_all_loop_sfx()
 		rig.play_death_animation()
 		NetworkManager.send_event("player_died", {
 			"vid": NetworkManager.my_peer_id,
@@ -592,12 +621,13 @@ func apply_network_damage(raw_dmg: int, killer_id: int, killer_name: String, wea
 
 
 func take_zone_damage(amount: int) -> void:
-	if not is_alive or is_skydiving:
+	if not is_alive or is_skydiving or GameState.test_mode_zone_immunity:
 		return
 	hp = maxi(0, hp - amount)
 	stats_updated.emit()
 	if hp <= 0:
 		is_alive = false
+		stop_all_loop_sfx()
 		rig.play_death_animation()
 		if NetworkManager.is_online_mode:
 			NetworkManager.send_event("player_died", {
@@ -614,6 +644,60 @@ func _apply_weapon_visual() -> void:
 	if rig != null:
 		var wspec: Dictionary = get_current_weapon_spec()
 		rig.set_weapon_tint(wspec["color"] as Color)
+
+
+func _setup_player_audio() -> void:
+	_fire_sfx = AudioStreamPlayer.new()
+	_fire_sfx.name = "PlayerFireSfx"
+	_fire_sfx.stream = GameState.get_sfx_stream("fire")
+	_fire_sfx.max_polyphony = 6
+	_fire_sfx.volume_db = 1.2
+	add_child(_fire_sfx)
+
+	_reload_sfx = AudioStreamPlayer.new()
+	_reload_sfx.name = "PlayerReloadSfx"
+	_reload_sfx.stream = GameState.get_sfx_stream("reload")
+	_reload_sfx.max_polyphony = 2
+	_reload_sfx.volume_db = 1.6
+	add_child(_reload_sfx)
+
+	_walk_sfx = AudioStreamPlayer.new()
+	_walk_sfx.name = "PlayerWalkSfx"
+	_walk_sfx.stream = GameState.get_sfx_stream("walking")
+	_walk_sfx.volume_db = 5.0
+	add_child(_walk_sfx)
+
+
+func _update_footstep_audio(horiz_speed: float) -> void:
+	if _walk_sfx == null or _walk_sfx.stream == null:
+		return
+	var should_walk: bool = is_alive and (not is_skydiving) and is_on_floor() and horiz_speed > 0.45
+	if not should_walk:
+		if _walk_sfx.playing:
+			_walk_sfx.stop()
+		return
+
+	if is_crouching:
+		_walk_sfx.pitch_scale = 0.80
+		_walk_sfx.volume_db = 1.0
+	elif horiz_speed > 6.4:
+		_walk_sfx.pitch_scale = 1.44 if (skill_active_left > 0.0 and character_id == "rocky") else 1.28
+		_walk_sfx.volume_db = 6.8
+	else:
+		_walk_sfx.pitch_scale = 1.02
+		_walk_sfx.volume_db = 5.2
+
+	if not _walk_sfx.playing:
+		_walk_sfx.play(0.29)
+	elif _walk_sfx.get_playback_position() >= 4.32:
+		_walk_sfx.seek(0.29)
+
+
+func stop_all_loop_sfx() -> void:
+	if _walk_sfx != null and _walk_sfx.playing:
+		_walk_sfx.stop()
+	if _reload_sfx != null and _reload_sfx.playing:
+		_reload_sfx.stop()
 
 
 func _build_collider_and_camera() -> void:

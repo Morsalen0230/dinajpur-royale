@@ -11,9 +11,9 @@ var target_center: Vector2 = Vector2.ZERO
 
 var current_phase: int = 1
 var max_phases: int = 4
-var phase_timer: float = 35.0
+var phase_timer: float = 210.0
 var is_shrinking: bool = false
-var shrink_speed: float = 3.2
+var shrink_speed: float = 0.95
 var damage_per_sec: float = 4.0
 
 var _zone_mesh_inst: MeshInstance3D
@@ -56,9 +56,9 @@ func _process(delta: float) -> void:
 			is_shrinking = false
 			if current_phase < max_phases:
 				current_phase += 1
-				phase_timer = maxf(18.0, 34.0 - float(current_phase) * 5.0)
-				target_radius = maxf(18.0, target_radius * 0.54)
-				damage_per_sec = 3.0 + float(current_phase) * 3.5
+				phase_timer = maxf(120.0, 210.0 - float(current_phase) * 25.0)
+				target_radius = maxf(24.0, target_radius * 0.58)
+				damage_per_sec = 3.0 + float(current_phase) * 2.5
 				phase_changed.emit(current_phase, damage_per_sec)
 			else:
 				phase_timer = 999.0

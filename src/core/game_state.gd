@@ -15,7 +15,19 @@ var current_quality: int = QualityPreset.STANDARD
 var selected_character_id: String = "rocky"
 var selected_drop_poi_id: String = "kantajew"
 var force_mobile_hud: bool = false
+var test_mode_zone_immunity: bool = true ## Test Mode: slow safe zone & player cannot die to zone damage
 var ui_font: Font = null
+
+const SFX_PATHS: Dictionary = {
+	"booyah":        "res://assets/audio/sfx_booyah.mp3",
+	"fire":          "res://assets/audio/sfx_fire.mp3",
+	"reload":        "res://assets/audio/sfx_reload.mp3",
+	"terrorist_win": "res://assets/audio/sfx_terrorist_win.mp3",
+	"walking":       "res://assets/audio/sfx_walking.mp3"
+}
+
+var _sfx_cache: Dictionary = {}
+var _ui_sfx_player: AudioStreamPlayer = null
 
 ## Match summary populated when match ends
 var last_match_result: Dictionary = {
@@ -230,6 +242,7 @@ var _scanned_custom_once: bool = false
 func _ready() -> void:
 	_setup_ui_font()
 	_setup_input_actions()
+	_preload_all_sfx()
 	if OS.has_feature("web"):
 		current_quality = QualityPreset.SMOOTH
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
@@ -237,6 +250,84 @@ func _ready() -> void:
 		force_mobile_hud = true
 	scan_custom_glb_characters()
 	call_deferred("apply_viewport_render_scale")
+
+
+func _preload_all_sfx() -> void:
+	for k: String in SFX_PATHS.keys():
+		get_sfx_stream(k)
+	_ui_sfx_player = AudioStreamPlayer.new()
+	_ui_sfx_player.name = "GlobalUISfxPlayer"
+	_ui_sfx_player.max_polyphony = 3
+	add_child(_ui_sfx_player)
+
+
+func get_sfx_stream(sfx_key: String) -> AudioStreamMP3:
+	if _sfx_cache.has(sfx_key):
+		return _sfx_cache[sfx_key] as AudioStreamMP3
+	if not SFX_PATHS.has(sfx_key):
+		return null
+
+	var res_path: String = String(SFX_PATHS[sfx_key])
+	var stream: AudioStreamMP3 = null
+	if ResourceLoader.exists(res_path):
+		var loaded: Resource = load(res_path)
+		if loaded is AudioStreamMP3:
+			stream = (loaded as AudioStreamMP3).duplicate() as AudioStreamMP3
+
+	if stream == null:
+		var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
+		if raw_bytes.is_empty():
+			var gpath: String = ProjectSettings.globalize_path(res_path)
+			if FileAccess.file_exists(gpath):
+				raw_bytes = FileAccess.get_file_as_bytes(gpath)
+		if not raw_bytes.is_empty():
+			stream = AudioStreamMP3.new()
+			stream.data = raw_bytes
+
+	if stream != null:
+		if sfx_key == "walking":
+			stream.loop = true
+			stream.loop_offset = 0.28
+		else:
+			stream.loop = false
+		_sfx_cache[sfx_key] = stream
+	return stream
+
+
+func play_ui_sfx(sfx_key: String, vol_db: float = 0.0, from_sec: float = 0.0, pitch: float = 1.0) -> void:
+	var stream: AudioStreamMP3 = get_sfx_stream(sfx_key)
+	if stream == null or _ui_sfx_player == null:
+		return
+	_ui_sfx_player.stream = stream
+	_ui_sfx_player.volume_db = vol_db
+	_ui_sfx_player.pitch_scale = pitch
+	_ui_sfx_player.play(from_sec)
+
+
+func play_3d_sfx_at(context_node: Node, world_pos: Vector3, sfx_key: String, vol_db: float = -4.5, pitch: float = 1.0, from_sec: float = 0.01) -> void:
+	if context_node == null or not context_node.is_inside_tree():
+		return
+	var tree: SceneTree = context_node.get_tree()
+	if tree == null:
+		return
+	var pnode: Node3D = tree.get_first_node_in_group("player") as Node3D
+	if pnode != null and pnode.global_position.distance_to(world_pos) > 68.0:
+		return
+	var stream: AudioStreamMP3 = get_sfx_stream(sfx_key)
+	if stream == null:
+		return
+
+	var sp: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	sp.stream = stream
+	sp.volume_db = vol_db
+	sp.pitch_scale = pitch
+	sp.unit_size = 11.0
+	sp.max_distance = 68.0
+	sp.attenuation_filter_cutoff_hz = 9500.0
+	tree.current_scene.add_child(sp)
+	sp.global_position = world_pos
+	sp.finished.connect(sp.queue_free)
+	sp.play(from_sec)
 
 
 func _setup_ui_font() -> void:

@@ -86,8 +86,12 @@ func _process(delta: float) -> void:
 
 	if _zone_lbl != null and safe_zone != null:
 		var outside: bool = player != null and player.is_alive and not safe_zone.is_inside_zone(player.global_position)
-		_zone_lbl.text = ("[!] জোনের বাইরে! ভেতরে যান! | " if outside else "") + safe_zone.get_status_text()
-		_zone_lbl.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28) if outside else Color(0.58, 0.88, 1.0))
+		if outside and GameState.test_mode_zone_immunity:
+			_zone_lbl.text = "টেস্ট মোড (জোনে মৃত্যু বন্ধ) | " + safe_zone.get_status_text()
+			_zone_lbl.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28))
+		else:
+			_zone_lbl.text = ("[!] জোনের বাইরে! ভেতরে যান! | " if outside else "") + safe_zone.get_status_text()
+			_zone_lbl.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28) if outside else Color(0.58, 0.88, 1.0))
 
 	if player != null and player.is_alive:
 		if _joystick != null and _mobile_layer != null and _mobile_layer.visible:
@@ -564,16 +568,20 @@ func _on_player_eliminated(killer_name: String) -> void:
 
 func _show_match_end(victory: bool, rank: int, killer_name: String) -> void:
 	_match_ended = true
+	if player != null:
+		player.stop_all_loop_sfx()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	_result_modal.visible = true
 
 	if victory:
+		GameState.play_ui_sfx("booyah", 1.5, 0.05)
 		_result_title.text = "BOOYAH! #1"
 		_result_title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.18))
 		_result_stats.text = "দিনাজপুর রয়্যালের চ্যাম্পিয়ন!\nRank: #1 / %d  |  Kills: %d  |  Damage: %d" % [
 			_initial_total_players, player.kills, player.total_damage_dealt
 		]
 	else:
+		GameState.play_ui_sfx("terrorist_win", 4.2, 0.02)
 		_result_title.text = "ELIMINATED (#%d)" % rank
 		_result_title.add_theme_color_override("font_color", Color(1.0, 0.38, 0.32))
 		_result_stats.text = "Eliminated by: %s\nRank: #%d / %d  |  Kills: %d  |  Damage: %d" % [

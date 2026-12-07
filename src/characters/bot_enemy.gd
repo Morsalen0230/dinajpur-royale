@@ -236,6 +236,7 @@ func _fire_at_target(target: Node3D) -> void:
 		if col != null and col.has_method("take_bullet_damage"):
 			col.call("take_bullet_damage", _rng.randi_range(9, 15), self, false)
 	BulletTracer.spawn(get_parent(), muzzle, end_pt, Color(1.0, 0.45, 0.25))
+	GameState.play_3d_sfx_at(self, muzzle, "fire", -5.5, _rng.randf_range(0.95, 1.05), 0.01)
 	if NetworkManager.is_online_mode and NetworkManager.is_host() and bot_id >= 0:
 		NetworkManager.send_event("bot_fire", {
 			"bid": bot_id,
@@ -258,7 +259,9 @@ func play_puppet_fire(end_pt: Vector3) -> void:
 	if rig == null or not is_alive:
 		return
 	rig.trigger_fire_recoil()
-	BulletTracer.spawn(get_parent(), rig.get_muzzle_global_pos(), end_pt, Color(1.0, 0.45, 0.25))
+	var muz: Vector3 = rig.get_muzzle_global_pos()
+	BulletTracer.spawn(get_parent(), muz, end_pt, Color(1.0, 0.45, 0.25))
+	GameState.play_3d_sfx_at(self, muz, "fire", -5.5, _rng.randf_range(0.95, 1.05), 0.01)
 
 
 func take_bullet_damage(amount: int, attacker: Node, is_headshot: bool = false) -> bool:
@@ -305,6 +308,9 @@ func take_bullet_damage(amount: int, attacker: Node, is_headshot: bool = false) 
 
 func take_zone_damage(amount: int) -> void:
 	if not is_alive or is_remote_puppet:
+		return
+	if GameState.test_mode_zone_immunity:
+		hp = maxi(30, hp - maxi(1, amount / 2))
 		return
 	hp = maxi(0, hp - amount * 2)
 	if hp <= 0:
