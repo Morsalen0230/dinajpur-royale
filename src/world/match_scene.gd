@@ -229,10 +229,12 @@ func _build_battle_hud() -> void:
 	look_pad.gui_input.connect(_on_look_pad_input)
 	root.add_child(look_pad)
 
-	# 2. Top-Left Minimap + Zone Status
+	var is_mob: bool = GameState.is_mobile_controls_enabled()
+
+	# 2. Top-Left Minimap + Zone Status (sleek compact size on Mobile so center view is wide open!)
 	_minimap = MinimapWidget.new()
-	_minimap.position = Vector2(14, 14)
-	_minimap.size = Vector2(178, 178)
+	_minimap.position = Vector2(12, 12)
+	_minimap.size = Vector2(132, 132) if is_mob else Vector2(174, 174)
 	_minimap.player_ref = player
 	_minimap.safe_zone_ref = safe_zone
 	_minimap.gui_input.connect(func(ev: InputEvent) -> void:
@@ -242,8 +244,8 @@ func _build_battle_hud() -> void:
 	root.add_child(_minimap)
 
 	_zone_lbl = Label.new()
-	_zone_lbl.position = Vector2(14, 196)
-	_zone_lbl.add_theme_font_size_override("font_size", 14)
+	_zone_lbl.position = Vector2(12, 148 if is_mob else 192)
+	_zone_lbl.add_theme_font_size_override("font_size", 12 if is_mob else 14)
 	_zone_lbl.add_theme_color_override("font_color", Color(0.58, 0.88, 1.0))
 	root.add_child(_zone_lbl)
 
@@ -271,11 +273,11 @@ func _build_battle_hud() -> void:
 	# 4. Top-Right ALIVE, KILLS & Weapon Slots (Free Fire layout!)
 	var tr_vbox: VBoxContainer = VBoxContainer.new()
 	tr_vbox.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr_vbox.offset_left = -255
-	tr_vbox.offset_top = 14
-	tr_vbox.offset_right = -14
-	tr_vbox.offset_bottom = 252
-	tr_vbox.add_theme_constant_override("separation", 6)
+	tr_vbox.offset_left = -182 if is_mob else -245
+	tr_vbox.offset_top = 12
+	tr_vbox.offset_right = -12
+	tr_vbox.offset_bottom = 220
+	tr_vbox.add_theme_constant_override("separation", 5)
 	root.add_child(tr_vbox)
 
 	var score_hbox: HBoxContainer = HBoxContainer.new()
@@ -293,7 +295,6 @@ func _build_battle_hud() -> void:
 	lobby_btn.pressed.connect(_go_to_lobby)
 	score_hbox.add_child(lobby_btn)
 
-	var is_mob: bool = GameState.is_mobile_controls_enabled()
 	_wep1_btn = _hud_btn("1: AK", Color(0.22, 0.30, 0.44))
 	_wep1_btn.custom_minimum_size = Vector2(145 if is_mob else 215, 30 if is_mob else 34)
 	_attach_icon_to_btn(_wep1_btn, "gun", Color(1.0, 0.85, 0.35), Vector2(18, 18), false)
@@ -335,13 +336,13 @@ func _build_battle_hud() -> void:
 	_crosshair_box.draw.connect(_draw_crosshair)
 	root.add_child(_crosshair_box)
 
-	# 6. Bottom-Center HP + Armor Bar + Quick Skill/Medkit Strip
-	var bot_panel: PanelContainer = _panel(Color(0.06, 0.08, 0.14, 0.80), Color(1.0, 0.78, 0.22, 0.65))
+	# 6. Bottom-Center HP + Armor Bar + Quick Skill/Medkit Strip (Slim & sleek on Mobile!)
+	var bot_panel: PanelContainer = _panel(Color(0.05, 0.08, 0.14, 0.78), Color(1.0, 0.78, 0.22, 0.70))
 	bot_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bot_panel.offset_left = -230
-	bot_panel.offset_top = -96
-	bot_panel.offset_right = 230
-	bot_panel.offset_bottom = -12
+	bot_panel.offset_left = -168 if is_mob else -220
+	bot_panel.offset_top = -94 if is_mob else -98
+	bot_panel.offset_right = 168 if is_mob else 220
+	bot_panel.offset_bottom = -8
 	root.add_child(bot_panel)
 
 	var bvbox: VBoxContainer = VBoxContainer.new()
