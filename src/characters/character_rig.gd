@@ -464,18 +464,14 @@ func cancel_reload_animation() -> void:
 	_reload_anim_timer = 0.0
 
 
-## Triggered when landing from parachute OR jumping down from roofs/cliffs/high hills -> Parkour Somersault Roll (`digbaji`)!
+## Triggered ONLY on extreme cliff drops -> upright knee-absorb `hard_landing` (NEVER involuntary somersault!)
 func trigger_hard_landing() -> void:
 	if is_dead_state or _anim_player == null:
 		return
-	if _anim_player.has_animation("parkour_roll"):
-		_landing_anim_timer = 0.85
+	if _anim_player.has_animation("hard_landing"):
+		_landing_anim_timer = 0.55
 		_current_anim = ""
-		_play_mixamo("parkour_roll", 1.95)
-	elif _anim_player.has_animation("hard_landing"):
-		_landing_anim_timer = 0.72
-		_current_anim = ""
-		_play_mixamo("hard_landing", 2.5)
+		_play_mixamo("hard_landing", 2.6)
 
 
 func play_death_animation() -> float:
@@ -586,7 +582,7 @@ func update_animation(
 	elif in_water:
 		_play_mixamo("swim", 1.15 if move_speed > 0.4 else 0.65)
 	elif _landing_anim_timer > 0.0:
-		_play_mixamo("parkour_roll" if _anim_player.has_animation("parkour_roll") else "hard_landing", 1.95)
+		_play_mixamo("hard_landing", 2.6)
 	elif _reload_anim_timer > 0.0 and gun_equipped:
 		_play_mixamo("reload", _reload_speed_scale)
 	elif not on_floor:

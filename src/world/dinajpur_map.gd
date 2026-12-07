@@ -359,9 +359,9 @@ func _instantiate_fast_building(res_path: String, target_metric: float, fit_mode
 func _build_dinajpur_glb_compounds() -> void:
 	# 1. কান্তজিউ মন্দির ও ক্লক টাওয়ার হট-ড্রপ (Center: Authentic Free Fire Clock Tower + Kantajew Shrine!)
 	var p_kantajew: Vector3 = GameState.get_poi_by_id("kantajew")["pos"] as Vector3
-	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 78.0, "footprint", 0.0, Vector2(58.0, 68.0), "trimesh", 250.0)
-	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 36.0, p_kantajew.z + 26.0, 0.0))
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 38.0, p_kantajew.z - 22.0), 11.2, "height", -35.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/clock_tower.glb", Vector2(p_kantajew.x, p_kantajew.z), 62.0, "footprint", 0.0, Vector2(46.0, 54.0), "trimesh", 250.0)
+	_build_kantajew_shrine_accent(find_dry_land_pos(p_kantajew.x - 42.0, p_kantajew.z + 34.0, 0.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_kantajew.x + 44.0, p_kantajew.z - 28.0), 11.2, "height", -35.0, Vector2(18.0, 18.0))
 
 	# 2. দিনাজপুর রাজবাড়ী (NW: Grand Colorful Palace Row + Free Fire Houses)
 	var p_rajbari: Vector3 = GameState.get_poi_by_id("rajbari")["pos"] as Vector3
@@ -377,9 +377,9 @@ func _build_dinajpur_glb_compounds() -> void:
 
 	# 4. হাজী দানেশ বিশ্ববিদ্যালয় - HSTU (West: Twin 2-Story Academic Motel Buildings + Hostel)
 	var p_hstu: Vector3 = GameState.get_poi_by_id("hstu")["pos"] as Vector3
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x - 16.0, p_hstu.z - 14.0), 8.6, "height", 0.0, Vector2(36.0, 42.0))
-	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x + 24.0, p_hstu.z + 20.0), 8.6, "height", 90.0, Vector2(42.0, 36.0))
-	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_hstu.x - 22.0, p_hstu.z + 24.0), 11.2, "height", 45.0, Vector2(18.0, 18.0))
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x - 24.0, p_hstu.z - 22.0), 7.2, "height", 0.0, Vector2(32.0, 38.0))
+	_place_glb_building("res://assets/models/motel_building.glb", Vector2(p_hstu.x + 32.0, p_hstu.z + 24.0), 7.2, "height", 90.0, Vector2(38.0, 32.0))
+	_place_glb_building("res://assets/models/free_fire_house.glb", Vector2(p_hstu.x - 28.0, p_hstu.z + 30.0), 11.2, "height", 45.0, Vector2(18.0, 18.0))
 
 	# 5. বড়পুকুরিয়া কয়লাখনি (NE: Abandoned Industrial Buildings + Free Fire House)
 	var p_mine: Vector3 = GameState.get_poi_by_id("barapukuria")["pos"] as Vector3

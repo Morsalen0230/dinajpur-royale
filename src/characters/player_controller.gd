@@ -94,7 +94,7 @@ func _ready() -> void:
 
 
 func start_skydive_at(poi_pos: Vector3) -> void:
-	global_position = poi_pos + Vector3(0.0, 44.0, 16.0)
+	global_position = poi_pos + Vector3(0.0, 62.0, 26.0)
 	velocity = Vector3.ZERO
 	is_skydiving = true
 	rig.set_parachute_visible(true)
@@ -156,18 +156,16 @@ func _physics_process(delta: float) -> void:
 		world_dir = world_dir.normalized()
 
 	if is_skydiving:
-		velocity.y = -8.5
+		velocity.y = -9.5
 		velocity.x = world_dir.x * 14.0
 		velocity.z = world_dir.z * 14.0
 		move_and_slide()
-	if is_on_wall() and is_on_floor() and world_dir.length_squared() > 0.01:
-		_try_step_up_ledge(world_dir.normalized(), delta)
 		if is_on_floor() or global_position.y <= -2.0:
 			is_skydiving = false
 			rig.set_parachute_visible(false)
-			rig.trigger_hard_landing()
 			net_action_triggered.emit("land", {})
 			_was_on_floor = true
+			_last_air_vy = 0.0
 			parachute_landed.emit()
 		rig.update_animation(delta, Vector2(velocity.x, velocity.z).length(), false, false, is_skydiving, false, is_gun_equipped, input_dir)
 		return
@@ -177,7 +175,7 @@ func _physics_process(delta: float) -> void:
 		_was_on_floor = false
 		velocity.y -= GRAVITY * delta
 	else:
-		if not _was_on_floor and _last_air_vy < -10.5:
+		if not _was_on_floor and _last_air_vy < -22.0:
 			rig.trigger_hard_landing()
 			net_action_triggered.emit("land", {})
 		_was_on_floor = true
@@ -211,8 +209,6 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, 26.0 * delta)
 
 	move_and_slide()
-	if is_on_wall() and is_on_floor() and world_dir.length_squared() > 0.01:
-		_try_step_up_ledge(world_dir.normalized(), delta)
 
 	# Firing (PC Left Mouse when captured OR Mobile Fire button)
 	var wants_fire: bool = mobile_firing or (Input.is_action_pressed("fire") and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED)
@@ -345,24 +341,6 @@ func _sync_capsule_crouch() -> void:
 	else:
 		_cap_shape.height = 1.56
 		_col_shape.position.y = 0.78
-
-
-## Smoothly steps over 0.05m..0.52m doorway thresholds, porch steps, plinths, and stairs!
-func _try_step_up_ledge(move_n: Vector3, _delta: float) -> void:
-	var max_step_h: float = 0.52
-	var up_Motion: Vector3 = Vector3(0.0, max_step_h, 0.0)
-	if test_move(global_transform, up_Motion):
-		return
-	var raised_xf: Transform3D = global_transform.translated(up_Motion)
-	var fwd_Motion: Vector3 = move_n * 0.34
-	if test_move(raised_xf, fwd_Motion):
-		return
-	var forward_xf: Transform3D = raised_xf.translated(fwd_Motion)
-	var down_col: KinematicCollision3D = KinematicCollision3D.new()
-	if test_move(forward_xf, Vector3(0.0, -max_step_h, 0.0), down_col):
-		global_position = forward_xf.origin + down_col.get_travel()
-	else:
-		global_position = forward_xf.origin - Vector3(0.0, max_step_h * 0.5, 0.0)
 
 
 func trigger_jump() -> void:
