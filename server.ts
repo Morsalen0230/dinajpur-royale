@@ -70,9 +70,68 @@ interface GameRoom {
   createdAt: number;
 }
 
+interface GlobalChatItem {
+  id: string;
+  senderName: string;
+  senderColor: string;
+  text: string;
+  ts: number;
+}
+
 const SLOT_COLORS = ['#38d984', '#38c8ff', '#ffca3a', '#c77dff'];
+const GLOBAL_CHAT_COLORS = [
+  '#38d984',
+  '#38c8ff',
+  '#fbbf24',
+  '#c084fc',
+  '#fb7185',
+  '#2dd4bf',
+  '#f97316',
+];
+const MAX_GLOBAL_CHAT_HISTORY = 60;
 const rooms = new Map<string, GameRoom>();
 const socketMeta = new Map<WebSocket, { roomCode: string; peerId: number }>();
+const globalChatSockets = new Set<WebSocket>();
+const globalChatHistory: GlobalChatItem[] = [];
+const globalChatLastSent = new WeakMap<WebSocket, number>();
+
+function pickGlobalChatColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  }
+  return GLOBAL_CHAT_COLORS[Math.abs(hash) % GLOBAL_CHAT_COLORS.length];
+}
+
+function sanitizeChatText(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+}
+
+function broadcastGlobalChat(payload: Record<string, unknown>) {
+  const encoded = JSON.stringify(payload);
+  for (const client of globalChatSockets) {
+    if (client.readyState === WebSocket.OPEN) {
+      try {
+        client.send(encoded);
+      } catch {
+        // Ignore transient write errors
+      }
+    }
+  }
+}
+
+function removeSocketFromGlobalChat(ws: WebSocket) {
+  if (!globalChatSockets.delete(ws)) return;
+  broadcastGlobalChat({
+    t: 'global_chat_online',
+    onlineCount: Math.max(1, globalChatSockets.size),
+  });
+}
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -377,6 +436,7 @@ async function startServer() {
     for (const client of wss.clients) {
       if (aliveSockets.get(client) === false) {
         removeSocketFromCurrentRoom(client);
+        removeSocketFromGlobalChat(client);
         client.terminate();
         continue;
       }
@@ -385,6 +445,7 @@ async function startServer() {
         client.ping();
       } catch {
         removeSocketFromCurrentRoom(client);
+        removeSocketFromGlobalChat(client);
         client.terminate();
       }
     }
@@ -415,6 +476,50 @@ async function startServer() {
 
       if (t === 'ping') {
         sendJson(ws, { t: 'pong', ts: Date.now() });
+        return;
+      }
+
+      if (t === 'global_chat_join') {
+        globalChatSockets.add(ws);
+        const onlineCount = Math.max(1, globalChatSockets.size);
+        sendJson(ws, {
+          t: 'global_chat_history',
+          messages: globalChatHistory,
+          onlineCount,
+        });
+        broadcastGlobalChat({
+          t: 'global_chat_online',
+          onlineCount,
+        });
+        return;
+      }
+
+      if (t === 'global_chat_send') {
+        globalChatSockets.add(ws);
+        const now = Date.now();
+        const last = globalChatLastSent.get(ws) ?? 0;
+        if (now - last < 550) return;
+        const text = sanitizeChatText(msg.text);
+        if (!text) return;
+        globalChatLastSent.set(ws, now);
+
+        const senderName = sanitizeName(msg.name);
+        const item: GlobalChatItem = {
+          id: `g-${now}-${Math.random().toString(36).slice(2, 7)}`,
+          senderName,
+          senderColor: pickGlobalChatColor(senderName),
+          text,
+          ts: now,
+        };
+        globalChatHistory.push(item);
+        if (globalChatHistory.length > MAX_GLOBAL_CHAT_HISTORY) {
+          globalChatHistory.shift();
+        }
+        broadcastGlobalChat({
+          t: 'global_chat_msg',
+          message: item,
+          onlineCount: Math.max(1, globalChatSockets.size),
+        });
         return;
       }
 
@@ -721,10 +826,12 @@ async function startServer() {
 
     ws.on('close', () => {
       removeSocketFromCurrentRoom(ws);
+      removeSocketFromGlobalChat(ws);
     });
 
     ws.on('error', () => {
       removeSocketFromCurrentRoom(ws);
+      removeSocketFromGlobalChat(ws);
     });
   });
 

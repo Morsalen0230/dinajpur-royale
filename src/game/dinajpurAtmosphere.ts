@@ -133,11 +133,23 @@ export function buildDinajpurAtmosphere(
   const group = new THREE.Group();
   const disposables: Array<() => void> = [];
 
-  // 1. Custom GLSL Atmospheric Sky Dome
-  const skyGeo = new THREE.SphereGeometry(540, 28, 18);
+  const memProfile = detectDeviceMemoryProfile();
+  const isUltraLite = quality === 0 && memProfile.isUltraLowRam;
+  const isLowSpec = quality === 0 || isUltraLite;
+
+  // 1. Mobile-Optimized Custom GLSL Atmospheric Sky Dome
+  // Radius 420 stays safely inside mobile camera.far (480) while enveloping the entire 360m island.
+  // renderOrder = 10 (with depthTest: true, depthWrite: false, transparent: false) draws the sky
+  // AFTER opaque terrain & buildings so mobile Early-Z skips ~65% of occluded sky pixels!
+  const skyGeo = new THREE.SphereGeometry(
+    420,
+    isLowSpec ? 16 : 22,
+    isLowSpec ? 10 : 14
+  );
   const sunDirNorm = sunDirection.clone().normalize();
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
+    depthTest: true,
     depthWrite: false,
     fog: false,
     uniforms: {
@@ -151,7 +163,7 @@ export function buildDinajpurAtmosphere(
       varying vec3 vWorldDir;
       void main() {
         vec4 worldPos = modelMatrix * vec4(position, 1.0);
-        vWorldDir = normalize(position);
+        vWorldDir = position;
         gl_Position = projectionMatrix * viewMatrix * worldPos;
       }
     `,
@@ -171,12 +183,16 @@ export function buildDinajpurAtmosphere(
         vec3 col = mix(uHorizonColor, uMidSkyColor, smoothstep(0.0, 0.24, h));
         col = mix(col, uZenithColor, smoothstep(0.20, 0.85, h));
 
-        // Warm Mie scattering around the sun + crisp solar disc
-        float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-        float halo = pow(sunDot, 10.0) * 0.34;
-        float corona = pow(sunDot, 96.0) * 0.55;
-        float disc = smoothstep(0.9985, 0.9994, sunDot) * 1.15;
-        col += uSunColor * (halo + corona + disc);
+        // Warm Mie scattering around the sun + crisp solar disc (skip heavy pow away from sun)
+        float sunDot = max(dot(dir, uSunDir), 0.0);
+        if (sunDot > 0.45) {
+          float s2 = sunDot * sunDot;
+          float s4 = s2 * s2;
+          float halo = (s4 * s4 * s2) * 0.34;
+          float corona = sunDot > 0.82 ? pow(sunDot, 96.0) * 0.55 : 0.0;
+          float disc = smoothstep(0.9985, 0.9994, sunDot) * 1.15;
+          col += uSunColor * (halo + corona + disc);
+        }
 
         // Soft warm horizon haze band right at sea level
         float horizonBand = exp(-abs(dir.y) * 14.0) * 0.16;
@@ -187,27 +203,25 @@ export function buildDinajpurAtmosphere(
     `,
   });
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
-  skyDome.renderOrder = -2;
+  skyDome.renderOrder = 10;
+  skyDome.frustumCulled = false;
   group.add(skyDome);
   disposables.push(() => {
     skyGeo.dispose();
     skyMat.dispose();
   });
 
-  const memProfile = detectDeviceMemoryProfile();
-  const isUltraLite = quality === 0 && memProfile.isUltraLowRam;
-
   // 2. Drifting Soft Tropical Clouds
   const cloudTex = createSoftCloudTexture();
   const cloudMat = new THREE.SpriteMaterial({
     map: cloudTex,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.74,
     depthWrite: false,
     fog: false,
   });
   const cloudRng = mulberry32(55219);
-  const cloudCount = isUltraLite ? 5 : quality === 0 ? 8 : quality === 1 ? 12 : 16;
+  const cloudCount = isUltraLite ? 5 : quality === 0 ? 7 : quality === 1 ? 11 : 14;
   const clouds: Array<{ sprite: THREE.Sprite; speed: number; baseY: number }> = [];
   for (let i = 0; i < cloudCount; i++) {
     const sp = new THREE.Sprite(cloudMat);

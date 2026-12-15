@@ -9,6 +9,7 @@ import {
   Home,
   MapPin,
   Maximize2,
+  MessageCircle,
   Minimize2,
   Package,
   RotateCw,
@@ -28,12 +29,14 @@ import { MinimapCanvas } from './MinimapCanvas';
 import { TouchJoystick } from './TouchJoystick';
 import { AssetStreamingBar } from './AssetStreamingBar';
 import { SettingsModal } from './SettingsModal';
+import { GlobalChatWidget, useGlobalChatState } from './GlobalChatWidget';
 import { MatchHistoryRecord } from '../game/playerProfileService';
 
 interface MatchViewProps {
   characterId: CharacterId;
   dropPoiId: string;
   quality: QualityPreset;
+  playerName?: string;
   mobileControlsEnabled: boolean;
   landscapeBlocked?: boolean;
   onToggleTouchHud: () => void;
@@ -46,6 +49,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
   characterId,
   dropPoiId,
   quality,
+  playerName,
   mobileControlsEnabled,
   landscapeBlocked = false,
   onToggleTouchHud,
@@ -63,6 +67,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
   const [hudSettings, setHudSettings] = useState<HudSettingsState>(() => hudSettingsStore.getState());
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const globalChatSnap = useGlobalChatState();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1024,
@@ -137,7 +143,19 @@ export const MatchView: React.FC<MatchViewProps> = ({
   const openSettings = () => {
     engineRef.current?.exitPointerLock();
     engineRef.current?.setMobileFiring(false);
+    setChatOpen(false);
     setSettingsOpen(true);
+  };
+
+  const toggleChat = () => {
+    setChatOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        engineRef.current?.exitPointerLock();
+        engineRef.current?.setMobileFiring(false);
+      }
+      return next;
+    });
   };
 
   const initialMobileRef = useRef(mobileControlsEnabled);
@@ -191,7 +209,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
   }, [hud, characterId, dropPoiId, onRecordMatchResult]);
 
   useEffect(() => {
-    const paused = settingsOpen || fullMapOpen || landscapeBlocked;
+    const paused = settingsOpen || fullMapOpen || landscapeBlocked || chatOpen;
     engineRef.current?.setInputPaused(paused);
     if (paused || matchEnded) {
       lookPointerRef.current = null;
@@ -200,20 +218,21 @@ export const MatchView: React.FC<MatchViewProps> = ({
       engineRef.current?.setMobileFiring(false);
       engineRef.current?.setMobileMove(0, 0);
     }
-  }, [settingsOpen, fullMapOpen, landscapeBlocked, matchEnded]);
+  }, [settingsOpen, fullMapOpen, landscapeBlocked, chatOpen, matchEnded]);
 
-  // Allow Escape key to close Settings or Full Map cleanly
+  // Allow Escape key to close Settings, Chat, or Full Map cleanly
   useEffect(() => {
-    if (!settingsOpen && !fullMapOpen) return;
+    if (!settingsOpen && !fullMapOpen && !chatOpen) return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
         if (settingsOpen) setSettingsOpen(false);
+        else if (chatOpen) setChatOpen(false);
         else if (fullMapOpen) setFullMapOpen(false);
       }
     };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [settingsOpen, fullMapOpen]);
+  }, [settingsOpen, fullMapOpen, chatOpen]);
 
   const baseTouchSens = 0.0046;
   const dragFireMult = hudSettings.sensitivity.dragFire;
@@ -359,7 +378,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       />
 
       {/* Mobile Full-Area Camera Look Drag Pad */}
-      {mobileControlsEnabled && !fullMapOpen && !settingsOpen && !hud?.matchEnded && (
+      {mobileControlsEnabled && !fullMapOpen && !settingsOpen && !chatOpen && !hud?.matchEnded && (
         <div
           onPointerDown={handleLookDown}
           onPointerMove={handleLookMove}
@@ -551,7 +570,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
           !hud.pointerLocked &&
           !hud.matchEnded &&
           !fullMapOpen &&
-          !settingsOpen && (
+          !settingsOpen &&
+          !chatOpen && (
             <div className="rounded bg-[#0b1220]/80 px-3 py-1 text-[11px] text-slate-200 border border-slate-500/40">
               Click 3D viewport to Lock Aim • WASD Move • Left Click Shoot • F Loot • V Ping • M Map
             </div>
@@ -571,6 +591,24 @@ export const MatchView: React.FC<MatchViewProps> = ({
           <div className="rounded-md bg-[#2e3d5c] px-2 sm:px-2.5 py-1 text-[10px] sm:text-sm font-bold text-white shadow">
             KILLS: {hud.kills}
           </div>
+          <button
+            type="button"
+            onClick={toggleChat}
+            title="সবাইর চ্যাট (Chat)"
+            className={`relative flex items-center justify-center gap-1 h-7 sm:h-8 px-1.5 sm:px-2 rounded-md border text-[10px] sm:text-xs font-bold transition ${
+              chatOpen
+                ? 'border-amber-300 bg-amber-500 text-[#090d16]'
+                : 'border-sky-300/55 bg-[#1b2d4d]/95 hover:bg-[#27406b] text-sky-100'
+            }`}
+          >
+            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">চ্যাট</span>
+            {!chatOpen && globalChatSnap.unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[15px] h-3.5 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center shadow">
+                {globalChatSnap.unreadCount > 9 ? '9+' : globalChatSnap.unreadCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={openSettings}
@@ -599,11 +637,28 @@ export const MatchView: React.FC<MatchViewProps> = ({
           </button>
         </div>
       ) : (
-        /* Escape hatch so Settings & Home remain reachable even if Status Bar was hidden */
+        /* Escape hatch so Chat, Settings & Home remain reachable even if Status Bar was hidden */
         <div
           onPointerDown={(e) => e.stopPropagation()}
           className="pointer-events-auto absolute top-2 right-2 z-20 flex items-center gap-1"
         >
+          <button
+            type="button"
+            onClick={toggleChat}
+            title="সবাইর চ্যাট (Chat)"
+            className={`relative flex items-center justify-center w-7 h-7 rounded-md border ${
+              chatOpen
+                ? 'border-amber-300 bg-amber-500 text-[#090d16]'
+                : 'border-sky-300/55 bg-[#1b2d4d]/90 text-sky-100'
+            }`}
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            {!chatOpen && globalChatSnap.unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[14px] h-3.5 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center">
+                {globalChatSnap.unreadCount > 9 ? '9+' : globalChatSnap.unreadCount}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={openSettings}
@@ -1028,7 +1083,15 @@ export const MatchView: React.FC<MatchViewProps> = ({
         </div>
       )}
 
-      {/* 8. Settings & Custom HUD Modal (Accessible Live Mid-Match!) */}
+      {/* 8. Compact Floating Global Chat (Accessible Live Mid-Match!) */}
+      <GlobalChatWidget
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        playerName={playerName}
+        placement="match"
+      />
+
+      {/* 9. Settings & Custom HUD Modal (Accessible Live Mid-Match!) */}
       {settingsOpen && (
         <SettingsModal
           mobileControlsEnabled={mobileControlsEnabled}

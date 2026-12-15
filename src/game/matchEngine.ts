@@ -465,24 +465,33 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   const tracers: TracerBeam[] = [];
   const impacts: ImpactSpark[] = [];
   const impactGeo = new THREE.OctahedronGeometry(0.14, 0);
-  // Keep online squad bot count fixed at 11 for deterministic sync; scale Solo bots cleanly for 1GB-3GB RAM phones
-  const botCount = isOnlineSquad ? 11 : isUltraLite ? 6 : quality === 0 ? 8 : 11;
+  // 22 enemies by default (20 on ultra-low-RAM 1-2GB phones) with distance culling & tiered LOD for smooth mobile FPS
+  const botCount = isOnlineSquad ? 22 : isUltraLite ? 20 : 22;
   const initialTotalPlayers = botCount + (isOnlineSquad ? Math.max(1, initialRoomSnap.players.length) : 1);
 
   const spawnBots = () => {
     const botWeapons: WeaponId[] = ['ar47', 'ump', 'm1887', 'awm'];
     for (let i = 0; i < botCount; i++) {
       const poi = DINAJPUR_POIS[i % DINAJPUR_POIS.length];
+      const ringTier = Math.floor(i / DINAJPUR_POIS.length);
       let rx = poi.x;
       let rz = poi.z;
-      for (let attempt = 0; attempt < 16; attempt++) {
+      for (let attempt = 0; attempt < 22; attempt++) {
         const ang = matchRng() * Math.PI * 2;
-        const minD = poi.id === 'kantajew' ? 46 : 16;
-        const dist = minD + matchRng() * 24;
-        const tx = Math.max(-155, Math.min(155, poi.x + Math.cos(ang) * dist));
-        const tz = Math.max(-155, Math.min(155, poi.z + Math.sin(ang) * dist));
-        if (Math.hypot(tx - dropPoi.x, tz - dropPoi.z) < 22) continue;
+        const minD = (poi.id === 'kantajew' ? 46 : 16) + ringTier * 10;
+        const dist = minD + matchRng() * 28;
+        const tx = Math.max(-162, Math.min(162, poi.x + Math.cos(ang) * dist));
+        const tz = Math.max(-162, Math.min(162, poi.z + Math.sin(ang) * dist));
+        if (Math.hypot(tx - dropPoi.x, tz - dropPoi.z) < 28) continue;
         if (world && !world.isClearOfBuildings(tx, tz, 2.2)) continue;
+        let tooCloseToBot = false;
+        for (let j = 0; j < bots.length; j++) {
+          if (Math.hypot(tx - bots[j].pos.x, tz - bots[j].pos.z) < 11) {
+            tooCloseToBot = true;
+            break;
+          }
+        }
+        if (tooCloseToBot) continue;
         rx = tx;
         rz = tz;
         break;
@@ -490,7 +499,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
       const dry = terrain.findDryLandPos(rx, rz, 0);
       const cid = CHARACTER_ORDER[i % CHARACTER_ORDER.length];
       const wid = botWeapons[i % botWeapons.length];
-      const rig = createCharacterRig(cid, false, !isSoftwareGl && quality === 2);
+      const rig = createCharacterRig(cid, false, false);
       rig.root.scale.setScalar(0.84);
       rig.setWeapon(wid, true);
       rig.root.position.set(dry.x, dry.y, dry.z);
@@ -514,8 +523,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
         rig,
         label,
         roamGoal: new THREE.Vector3(dry.x, dry.y, dry.z),
-        thinkTimer: 0.2 + matchRng() * 0.8,
-        shootCooldown: 0.9 + matchRng() * 0.6,
+        thinkTimer: 0.25 + matchRng() * 1.1,
+        shootCooldown: 0.9 + matchRng() * 0.7,
         strafeDir: matchRng() < 0.5 ? -1 : 1,
         targetType: 'none',
         targetBotId: -1,
@@ -551,6 +560,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   const _toTarget = new THREE.Vector3();
   const _crosshairAimPoint = new THREE.Vector3();
   const _botAimTarget = new THREE.Vector3();
+  const _botShotAim = new THREE.Vector3();
 
   // Input state
   const keys = new Set<string>();
@@ -2083,7 +2093,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
 
       b.thinkTimer -= dt;
       if (b.thinkTimer <= 0) {
-        b.thinkTimer = 0.7 + Math.random() * 0.6;
+        b.thinkTimer = 0.85 + Math.random() * 0.7;
         b.strafeDir = Math.random() < 0.5 ? -1 : 1;
         b.targetType = 'none';
         b.targetBotId = -1;
@@ -2159,6 +2169,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
 
           b.shootCooldown -= dt;
           if (b.shootCooldown <= 0 && dist <= 56) {
+            const distFromPlayer = b.pos.distanceTo(playerPos);
             b.rig.muzzlePoint.getWorldPosition(_botMuzzlePos);
             _toTarget.subVectors(_botAimTarget, _botMuzzlePos);
             const losDist = _toTarget.length();
@@ -2166,15 +2177,17 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
               _toTarget.divideScalar(losDist);
               const wallDist = raycastWorld(_botMuzzlePos, _toTarget, losDist);
               if (wallDist >= losDist - 0.85) {
-                b.shootCooldown = 0.65 + Math.random() * 0.65;
-                b.rig.triggerRecoil();
-                const aim = new THREE.Vector3(
-                  targetPos.x + (Math.random() - 0.5) * 1.1,
-                  targetPos.y + 1.0 + (Math.random() - 0.5) * 0.5,
-                  targetPos.z + (Math.random() - 0.5) * 1.1
-                );
-                spawnTracer(_botMuzzlePos, aim, '#ff7340');
-                if (b.pos.distanceTo(playerPos) < 55) {
+                b.shootCooldown = 0.7 + Math.random() * 0.65;
+                if (distFromPlayer < 110) {
+                  b.rig.triggerRecoil();
+                  _botShotAim.set(
+                    targetPos.x + (Math.random() - 0.5) * 1.1,
+                    targetPos.y + 1.0 + (Math.random() - 0.5) * 0.5,
+                    targetPos.z + (Math.random() - 0.5) * 1.1
+                  );
+                  spawnTracer(_botMuzzlePos, _botShotAim, '#ff7340');
+                }
+                if (distFromPlayer < 55) {
                   audioManager.playFire(b.weaponId, 0.22);
                 }
                 const hitChance = dist < 18 ? 0.52 : dist < 35 ? 0.34 : 0.18;
@@ -2186,19 +2199,19 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
                     const victim = bots[b.targetBotId];
                     if (victim && victim.alive) {
                       // In Online Duo/Squad, keep bots server-authoritative so teammate counts never desync;
-                      // in Solo, avoid rival bots killing targets right in front of the player
+                      // in Solo, pace distant bot-vs-bot duels so 22-bot lobbies stay lively into late circles
                       const nearPlayer = victim.pos.distanceTo(playerPos) < 48;
                       if (isOnlineSquad || nearPlayer) {
-                        victim.hp = Math.max(30, victim.hp - Math.round(dmg * 0.35));
+                        victim.hp = Math.max(30, victim.hp - Math.round(dmg * 0.32));
                       } else {
-                        victim.hp = Math.max(0, victim.hp - dmg);
+                        victim.hp = Math.max(0, victim.hp - Math.max(4, Math.round(dmg * 0.65)));
                         if (victim.hp <= 0) killBot(victim, b.name, WEAPONS[b.weaponId].name, false);
                       }
                     }
                   }
                 }
               } else {
-                b.shootCooldown = 0.35;
+                b.shootCooldown = 0.4;
               }
             }
           }
@@ -2225,16 +2238,37 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
 
       b.rig.root.position.copy(b.pos);
       b.rig.root.rotation.y = b.yaw;
-      b.label.position.set(b.pos.x, b.pos.y + 1.95, b.pos.z);
       const distToPlayer = b.pos.distanceTo(playerPos);
-      const botLodDist = isUltraLite ? 54 : quality === 0 ? 72 : quality === 1 ? 115 : 155;
+
+      // Mobile-friendly distance culling & tiered skeletal animation LOD for 20-22 bots
+      const botRenderDist = isScoped ? 225 : isUltraLite ? 105 : quality === 0 ? 130 : quality === 1 ? 175 : 230;
+      const isBotVisible = distToPlayer <= botRenderDist;
+      b.rig.root.visible = isBotVisible;
+      if (!isBotVisible) {
+        b.label.visible = false;
+        continue;
+      }
+
+      b.label.position.set(b.pos.x, b.pos.y + 1.95, b.pos.z);
       b.label.visible = distToPlayer < (isUltraLite ? 38 : 52);
-      const isHalfRateBot = distToPlayer >= 28 && quality === 0;
-      const shouldUpdateBotRig = !isHalfRateBot || ((frameIndex + b.id) & 1) === 0;
-      b.rig.setLodActive(distToPlayer < botLodDist && shouldUpdateBotRig);
+
+      // Only cast dynamic shadows on nearby bots in Ultra quality so 22 bots stay fast
+      if (!isSoftwareGl && quality === 2) {
+        b.rig.setShadowCasting(distToPlayer < 40);
+      }
+
+      const botLodDist = isUltraLite ? 54 : quality === 0 ? 74 : quality === 1 ? 110 : 150;
+      const isQuarterRateBot = isUltraLite && distToPlayer >= 36;
+      const isHalfRateBot = !isQuarterRateBot && distToPlayer >= 30 && quality <= 1;
+      const stepSkip = isQuarterRateBot ? 4 : isHalfRateBot ? 2 : 1;
+      const shouldUpdateBotRig = stepSkip === 1 || (frameIndex + b.id) % stepSkip === 0;
+      const animActive = distToPlayer < botLodDist && shouldUpdateBotRig;
+      b.rig.setLodActive(animActive);
+      if (!animActive) continue;
+
       const botInWater = b.pos.y <= terrain.waterLevelY + 0.2;
       b.rig.update(
-        isHalfRateBot ? dt * 2 : dt,
+        dt * stepSkip,
         Math.hypot(mx, mz) * bSpeed,
         true,
         false,

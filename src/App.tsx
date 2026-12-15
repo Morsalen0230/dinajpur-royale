@@ -10,6 +10,7 @@ import {
   tryLockMobileLandscape,
 } from './components/MobileLandscapeGuard';
 import { networkClient } from './game/networkClient';
+import { globalChatClient } from './game/globalChatClient';
 import { detectDeviceMemoryProfile } from './game/webglUtils';
 import { hudSettingsStore } from './game/hudSettings';
 import {
@@ -69,6 +70,20 @@ export const App: React.FC = () => {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (isAdminRoute) return;
+    globalChatClient.connect(profileRef.current?.displayName || 'Player');
+    return () => {
+      globalChatClient.disconnect();
+    };
+  }, [isAdminRoute]);
+
+  useEffect(() => {
+    if (playerProfile?.displayName) {
+      globalChatClient.setSenderName(playerProfile.displayName);
+    }
+  }, [playerProfile?.displayName]);
 
   const handleExitAdmin = useCallback(() => {
     try {
@@ -287,6 +302,7 @@ export const App: React.FC = () => {
           characterId={selectedCharacterId}
           dropPoiId={selectedPoiId}
           quality={quality}
+          playerName={playerProfile?.displayName}
           mobileControlsEnabled={forceMobileHud}
           landscapeBlocked={landscapeBlocked}
           onToggleTouchHud={() => setForceMobileHud((v) => !v)}

@@ -296,6 +296,15 @@ export const BOT_NAMES: string[] = [
   'Bot_Kaharole',
   'Bot_Chirirbandar',
   'Bot_Hakimpur',
+  'Bot_Khansama',
+  'Bot_Nawabganj',
+  'Bot_Ghoraghat',
+  'Bot_Bochaganj',
+  'Bot_Punarbhaba',
+  'Bot_LitchiKing',
+  'Bot_HiliBorder',
+  'Bot_DinajpurPro',
+  'Bot_Kataribhog',
 ];
 
 export function getPoiById(id: string): PoiSpec {

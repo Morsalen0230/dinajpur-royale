@@ -55,6 +55,7 @@ import { assetLibrary } from '../game/assetLibrary';
 import { MinimapCanvas } from './MinimapCanvas';
 import { AssetStreamingBar } from './AssetStreamingBar';
 import { SettingsModal } from './SettingsModal';
+import { GlobalChatWidget, useGlobalChatState } from './GlobalChatWidget';
 import { PlayerProfile } from '../game/playerProfileService';
 
 type DrawerId = '' | 'hero' | 'drop' | 'room';
@@ -350,6 +351,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [muted, setMuted] = useState(audioManager.isMuted());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [globalChatOpen, setGlobalChatOpen] = useState(false);
+  const globalChatSnap = useGlobalChatState();
   const copiedCodeTimerRef = useRef<number | null>(null);
   const copiedLinkTimerRef = useRef<number | null>(null);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
@@ -363,6 +366,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (settingsOpen) setSettingsOpen(false);
+      else if (globalChatOpen) setGlobalChatOpen(false);
       else if (activeDrawer) setActiveDrawer('');
     };
     document.addEventListener('fullscreenchange', onFs);
@@ -373,7 +377,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       window.removeEventListener('resize', onResizeVw);
       window.removeEventListener('keydown', onEsc);
     };
-  }, [settingsOpen, activeDrawer]);
+  }, [settingsOpen, globalChatOpen, activeDrawer]);
 
   useEffect(() => {
     return () => {
@@ -1038,6 +1042,28 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => {
+              audioManager.unlock();
+              setGlobalChatOpen((v) => !v);
+            }}
+            title="সবাইর চ্যাট (Chat)"
+            className={`relative flex items-center gap-1 rounded-lg border h-8 px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold transition whitespace-nowrap ${
+              globalChatOpen
+                ? 'border-amber-300 bg-amber-500 text-[#090d16]'
+                : 'border-sky-400/55 bg-[#101b30]/95 hover:bg-[#192b4a] text-sky-200 hover:text-white'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+            <span>চ্যাট</span>
+            {!globalChatOpen && globalChatSnap.unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center shadow">
+                {globalChatSnap.unreadCount > 9 ? '9+' : globalChatSnap.unreadCount}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"
@@ -1707,6 +1733,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           <span className="truncate">{startLabel}</span>
         </button>
       </div>
+
+      {/* Compact Floating Global Chat */}
+      <GlobalChatWidget
+        open={globalChatOpen}
+        onClose={() => setGlobalChatOpen(false)}
+        playerName={playerName}
+        placement="lobby"
+      />
 
       {/* Desktop & Mobile Settings Modal */}
       {settingsOpen && (
