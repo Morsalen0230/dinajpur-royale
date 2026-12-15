@@ -204,21 +204,23 @@ function createLobbyNameplateSprite(actor: StageActorSlot): THREE.Sprite {
   return sprite;
 }
 
-function createStageDeckTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const size = 512;
+function createStageDeckTexture(maxAnisotropy: number, lowRam = false): THREE.CanvasTexture {
+  const size = lowRam ? 256 : 512;
+  const scale = size / 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
 
-  const cx = size / 2;
-  const cy = size / 2;
+  const cx = 256;
+  const cy = 256;
   const grad = ctx.createRadialGradient(cx, cy, 24, cx, cy, 250);
   grad.addColorStop(0, '#1e2942');
   grad.addColorStop(0.65, '#131b2e');
   grad.addColorStop(1, '#0c1220');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, 512, 512);
 
   // Subtle concentric tactical radar rings
   ctx.strokeStyle = 'rgba(251, 191, 36, 0.2)';
@@ -335,12 +337,36 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [muted, setMuted] = useState(audioManager.isMuted());
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const copiedCodeTimerRef = useRef<number | null>(null);
+  const copiedLinkTimerRef = useRef<number | null>(null);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 380
+  );
   const [roomSnap, setRoomSnap] = useState<RoomSnapshot>(networkClient.snapshot);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onResizeVw = () => setViewportWidth(window.innerWidth);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (settingsOpen) setSettingsOpen(false);
+      else if (activeDrawer) setActiveDrawer('');
+    };
     document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
+    window.addEventListener('resize', onResizeVw);
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      window.removeEventListener('resize', onResizeVw);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [settingsOpen, activeDrawer]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedCodeTimerRef.current !== null) window.clearTimeout(copiedCodeTimerRef.current);
+      if (copiedLinkTimerRef.current !== null) window.clearTimeout(copiedLinkTimerRef.current);
+    };
   }, []);
 
   const toggleFullscreen = async () => {
@@ -440,7 +466,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b101e);
     scene.fog = new THREE.FogExp2(0x0b101e, 0.055);
-    const envTex = applyStudioEnvironment(renderer, scene);
+    const envTex = applyStudioEnvironment(renderer, scene, quality);
 
     const camera = new THREE.PerspectiveCamera(
       46,
@@ -452,8 +478,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     const camLookAt = new THREE.Vector3(0, 0.96, 0);
     camera.lookAt(camLookAt);
 
-    // Three-point warm-amber + cool-twilight cinema lighting
-    const hemi = new THREE.HemisphereLight(0x9fb8eb, 0x161b2c, 0.88);
+    // Three-point warm-amber + cool-twilight cinema lighting (boost hemi when PMREM is skipped on Smooth/low-RAM)
+    const hemi = new THREE.HemisphereLight(0x9fb8eb, 0x161b2c, envTex ? 0.88 : 1.22);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight(0xffe9c8, 1.55);
@@ -535,7 +561,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     pedestalPivot.rotation.y = pedestalYawRef.current;
     scene.add(pedestalPivot);
 
-    const deckTex = createStageDeckTexture(renderer.capabilities.getMaxAnisotropy());
+    const deckTex = createStageDeckTexture(
+      quality === 0 ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy()),
+      quality === 0
+    );
     const daisTopMat = new THREE.MeshStandardMaterial({
       map: deckTex,
       roughness: 0.42,
@@ -786,12 +815,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
-    const handleOrientation = () => window.setTimeout(handleResize, 120);
+    let orientationTimer: number | null = null;
+    const handleOrientation = () => {
+      if (orientationTimer !== null) window.clearTimeout(orientationTimer);
+      orientationTimer = window.setTimeout(() => {
+        orientationTimer = null;
+        handleResize();
+      }, 120);
+    };
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleOrientation);
     window.visualViewport?.addEventListener('resize', handleResize);
 
     return () => {
+      if (orientationTimer !== null) window.clearTimeout(orientationTimer);
       loop.stop();
       stageApiRef.current = null;
       window.removeEventListener('resize', handleResize);
@@ -809,6 +846,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       contactShadowMat.dispose();
       emptyRingGeo.dispose();
       plusBarGeo.dispose();
+      floor.geometry.dispose();
+      backdropGlow.geometry.dispose();
+      daisCyl.geometry.dispose();
+      daisTrimRing.geometry.dispose();
+      (daisTrimRing.material as THREE.Material).dispose();
+      for (const arch of [leftArch, rightArch]) {
+        arch.traverse((obj) => {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh && mesh.geometry) {
+            mesh.geometry.dispose();
+          }
+        });
+      }
       deckTex.dispose();
       daisTopMat.dispose();
       daisSideMat.dispose();
@@ -818,7 +868,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       darkIronMat.dispose();
       lanternMat.dispose();
       backdropGlowMat.dispose();
-      envTex.dispose();
+      envTex?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -891,7 +941,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     if (!roomSnap.roomCode) return;
     navigator.clipboard?.writeText(roomSnap.roomCode).catch(() => {});
     setCopiedCode(true);
-    window.setTimeout(() => setCopiedCode(false), 1800);
+    if (copiedCodeTimerRef.current !== null) window.clearTimeout(copiedCodeTimerRef.current);
+    copiedCodeTimerRef.current = window.setTimeout(() => {
+      copiedCodeTimerRef.current = null;
+      setCopiedCode(false);
+    }, 1800);
   };
 
   const handleCopyInviteLink = () => {
@@ -899,7 +953,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     if (!url) return;
     navigator.clipboard?.writeText(url).catch(() => {});
     setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 2000);
+    if (copiedLinkTimerRef.current !== null) window.clearTimeout(copiedLinkTimerRef.current);
+    copiedLinkTimerRef.current = window.setTimeout(() => {
+      copiedLinkTimerRef.current = null;
+      setCopiedLink(false);
+    }, 2000);
   };
 
   const handleSendChat = (e: React.FormEvent) => {
@@ -927,6 +985,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         className="absolute inset-0 cursor-grab active:cursor-grabbing touch-none"
       />
 
@@ -944,10 +1003,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       <header className="pointer-events-auto absolute top-0 inset-x-0 z-20 flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5">
         <div className="flex items-baseline gap-2.5 min-w-0">
           <h1 className="truncate text-sm sm:text-xl font-black tracking-wider text-amber-300">
-            BENGAL BATTLEGROUNDS
+            BENGAL BATTLE
           </h1>
           <span className="hidden md:inline text-xs font-medium text-slate-300/75 whitespace-nowrap">
-            দিনাজপুর 3D ব্যাটল রয়্যাল · {activeLobbyMode === 'solo' ? 'সোলো' : activeLobbyMode === 'duo' ? 'ডুও ২-জন' : 'স্কোয়াড ৪-জন'}
+            বেঙ্গল ব্যাটেল · দিনাজপুর 3D ব্যাটল রয়্যাল · {activeLobbyMode === 'solo' ? 'সোলো' : activeLobbyMode === 'duo' ? 'ডুও ২-জন' : 'স্কোয়াড ৪-জন'}
           </span>
         </div>
 
@@ -1006,8 +1065,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             className="flex items-center gap-1 rounded-lg border border-slate-700/90 bg-[#10182b]/92 hover:bg-[#1a2642] h-8 px-2.5 text-[11px] sm:text-xs font-semibold text-emerald-300 transition whitespace-nowrap"
           >
             <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">{forceMobileHud ? 'Touch: ON' : 'Touch: AUTO'}</span>
-            <span className="sm:hidden">{forceMobileHud ? 'ON' : 'AUTO'}</span>
+            <span className="hidden sm:inline">{forceMobileHud ? 'Touch: ON' : 'PC Mode'}</span>
+            <span className="sm:hidden">{forceMobileHud ? 'TOUCH' : 'PC'}</span>
           </button>
         </div>
       </header>
@@ -1217,7 +1276,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
           <div className="flex justify-center mb-2.5">
             <MinimapCanvas
-              width={Math.min(340, (typeof window !== 'undefined' ? window.innerWidth : 380) - 48)}
+              width={Math.min(340, Math.max(220, viewportWidth - 48))}
               height={140}
               highlightPoiId={selectedPoiId}
               onSelectPoi={(pid) => {

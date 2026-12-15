@@ -22,6 +22,13 @@ export interface ColliderBox {
   minZ: number;
   maxZ: number;
   active?: boolean;
+  /** Optional 2D Oriented Bounding Box (OBB) for accurate rotated fences/walls/trucks/containers */
+  cx?: number;
+  cz?: number;
+  halfX?: number;
+  halfZ?: number;
+  cosR?: number;
+  sinR?: number;
 }
 
 export interface WalkableSurface {
@@ -55,6 +62,7 @@ export interface DinajpurWorldData {
   colliders: ColliderBox[];
   walkableSurfaces: WalkableSurface[];
   meshCollider: SpatialMeshCollider;
+  sampleRoadFloor: (x: number, z: number, footY: number, maxStepUp?: number) => number;
   isClearOfBuildings: (wx: number, wz: number, pad?: number) => boolean;
   lootCrates: WorldLootCrate[];
   waterMesh: THREE.Mesh;
@@ -75,7 +83,7 @@ interface BuildingAnchor {
   upgraded: boolean;
 }
 
-type DecorColMode = 'box' | 'trunk' | 'cylinder' | 'bridge' | 'none';
+type DecorColMode = 'box' | 'trunk' | 'cylinder' | 'bridge' | 'pole' | 'gate_pillars' | 'none';
 
 interface DecorPlacement {
   x: number;
@@ -175,16 +183,48 @@ export function buildDinajpurWorld(
     return true;
   };
 
-  const addBoxCollider = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number): number => {
-    colliders.push({
-      minX: cx - sx * 0.5,
-      maxX: cx + sx * 0.5,
-      minY: cy - sy * 0.5,
-      maxY: cy + sy * 0.5,
-      minZ: cz - sz * 0.5,
-      maxZ: cz + sz * 0.5,
-      active: true,
-    });
+  const addBoxCollider = (
+    cx: number,
+    cy: number,
+    cz: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    rotYRad = 0
+  ): number => {
+    const hx = sx * 0.5;
+    const hz = sz * 0.5;
+    if (Math.abs(rotYRad) > 1e-4) {
+      const cosR = Math.cos(rotYRad);
+      const sinR = Math.sin(rotYRad);
+      const extX = Math.abs(cosR) * hx + Math.abs(sinR) * hz;
+      const extZ = Math.abs(sinR) * hx + Math.abs(cosR) * hz;
+      colliders.push({
+        minX: cx - extX,
+        maxX: cx + extX,
+        minY: cy - sy * 0.5,
+        maxY: cy + sy * 0.5,
+        minZ: cz - extZ,
+        maxZ: cz + extZ,
+        active: true,
+        cx,
+        cz,
+        halfX: hx,
+        halfZ: hz,
+        cosR,
+        sinR,
+      });
+    } else {
+      colliders.push({
+        minX: cx - hx,
+        maxX: cx + hx,
+        minY: cy - sy * 0.5,
+        maxY: cy + sy * 0.5,
+        minZ: cz - hz,
+        maxZ: cz + hz,
+        active: true,
+      });
+    }
     return colliders.length - 1;
   };
 
@@ -812,7 +852,7 @@ export function buildDinajpurWorld(
   queueDecor('watchtower', pKantajew.x - 52.0, pKantajew.z - 46.0, 35.0);
   queueDecor('military_truck', pKantajew.x - 46.0, pKantajew.z - 34.0, 25.0);
   queueDecor('suv_vehicle', pKantajew.x + 48.0, pKantajew.z + 38.0, -55.0);
-  queueDecor('gate', pKantajew.x - 47.0, pKantajew.z + 36.0, 40.0, 1.0, 'none', false);
+  queueDecor('gate', pKantajew.x - 47.0, pKantajew.z + 36.0, 40.0, 1.0, 'gate_pillars', false);
   queueDecor('booth', pKantajew.x - 43.0, pKantajew.z + 35.0, 40.0, 1.0, 'box', false);
   for (const [hx, hz, hrot, htype] of [
     [pKantajew.x - 46.0, pKantajew.z + 10.0, 90.0, 'halfwall'],
@@ -830,11 +870,11 @@ export function buildDinajpurWorld(
     [pKantajew.x + 50.0, pKantajew.z - 12.0],
     [pKantajew.x + 50.0, pKantajew.z + 20.0],
   ]) {
-    queueDecor('streetlamp', lx, lz, 0.0, 1.0, 'none');
+    queueDecor('streetlamp', lx, lz, 0.0, 1.0, 'pole');
   }
 
   // --- 2. Dinajpur Rajbari ---
-  queueDecor('gate', pRajbari.x, pRajbari.z + 34.0, 0.0, 1.15, 'none');
+  queueDecor('gate', pRajbari.x, pRajbari.z + 34.0, 0.0, 1.15, 'gate_pillars');
   queueDecor('booth', pRajbari.x + 4.2, pRajbari.z + 34.0, 0.0);
   queueDecor('well1', pRajbari.x, pRajbari.z + 16.0, 15.0);
   queueDecor('suv_vehicle', pRajbari.x + 16.0, pRajbari.z + 34.0, -25.0);
@@ -843,8 +883,8 @@ export function buildDinajpurWorld(
   queueDecor('woodfence', pRajbari.x + 10.0, pRajbari.z + 34.0, 90.0);
   queueDecor('halfwall', pRajbari.x - 12.0, pRajbari.z + 14.0, 15.0);
   queueDecor('sandbag', pRajbari.x + 12.0, pRajbari.z + 14.0, -15.0);
-  queueDecor('streetlamp', pRajbari.x - 7.0, pRajbari.z + 24.0, 90.0, 1.0, 'none');
-  queueDecor('streetlamp', pRajbari.x + 7.0, pRajbari.z + 24.0, -90.0, 1.0, 'none');
+  queueDecor('streetlamp', pRajbari.x - 7.0, pRajbari.z + 24.0, 90.0, 1.0, 'pole');
+  queueDecor('streetlamp', pRajbari.x + 7.0, pRajbari.z + 24.0, -90.0, 1.0, 'pole');
 
   // --- 3. Ramsagar Dighi + Steel-Arch River Crossing Bridge + Moored Boats ---
   const northBankY = terrain.getGroundHeight(48.0, 50.0);
@@ -873,7 +913,7 @@ export function buildDinajpurWorld(
   queueDecor('halfwall', pRamsagar.x - 24.0, pRamsagar.z + 12.0, 65.0);
 
   // --- 4. HSTU Campus ---
-  queueDecor('gate', pHstu.x + 6.0, pHstu.z - 34.0, 0.0, 1.2, 'none');
+  queueDecor('gate', pHstu.x + 6.0, pHstu.z - 34.0, 0.0, 1.2, 'gate_pillars');
   queueDecor('booth', pHstu.x + 10.5, pHstu.z - 34.0, 0.0);
   queueDecor('barrack', pHstu.x + 26.0, pHstu.z - 18.0, -90.0);
   queueDecor('suv_vehicle', pHstu.x + 12.0, pHstu.z - 12.0, 18.0);
@@ -886,7 +926,7 @@ export function buildDinajpurWorld(
     [pHstu.x + 2.0, pHstu.z + 12.0],
     [pHstu.x + 2.0, pHstu.z + 28.0],
   ]) {
-    queueDecor('streetlamp', hlx, hlz, 0.0, 1.0, 'none');
+    queueDecor('streetlamp', hlx, hlz, 0.0, 1.0, 'pole');
   }
 
   // --- 5. Barapukuria Coal Mine ---
@@ -914,7 +954,7 @@ export function buildDinajpurWorld(
   }
 
   // --- 6. Swapnapuri Park ---
-  queueDecor('gate', pSwapna.x - 22.0, pSwapna.z - 18.0, 45.0, 1.15, 'none');
+  queueDecor('gate', pSwapna.x - 22.0, pSwapna.z - 18.0, 45.0, 1.15, 'gate_pillars');
   queueDecor('booth', pSwapna.x - 18.5, pSwapna.z - 20.5, 45.0);
   queueDecor('house1', pSwapna.x + 22.0, pSwapna.z + 22.0, -130.0);
   queueDecor('house1', pSwapna.x + 24.0, pSwapna.z - 18.0, -60.0);
@@ -922,8 +962,8 @@ export function buildDinajpurWorld(
   queueDecor('woodfence', pSwapna.x - 14.0, pSwapna.z - 10.0, 45.0);
   queueDecor('woodfence', pSwapna.x + 12.0, pSwapna.z + 28.0, -25.0);
   queueDecor('halfwall', pSwapna.x - 8.0, pSwapna.z - 24.0, 30.0);
-  queueDecor('streetlamp', pSwapna.x - 12.0, pSwapna.z - 4.0, 0.0, 1.0, 'none');
-  queueDecor('streetlamp', pSwapna.x + 12.0, pSwapna.z + 12.0, 0.0, 1.0, 'none');
+  queueDecor('streetlamp', pSwapna.x - 12.0, pSwapna.z - 4.0, 0.0, 1.0, 'pole');
+  queueDecor('streetlamp', pSwapna.x + 12.0, pSwapna.z + 12.0, 0.0, 1.0, 'pole');
 
   // --- 7. Boro Math & Rail Station ---
   for (const rOff of [-14.2, 0.0, 14.2]) {
@@ -948,7 +988,7 @@ export function buildDinajpurWorld(
     [pBoro.x - 2.0, pBoro.z + 8.0],
     [pBoro.x - 2.0, pBoro.z + 26.0],
   ]) {
-    queueDecor('streetlamp', blx, blz, 90.0, 1.0, 'none');
+    queueDecor('streetlamp', blx, blz, 90.0, 1.0, 'pole');
   }
 
   // --- 8. Punarbhaba Bridge Outpost ---
@@ -1061,7 +1101,7 @@ export function buildDinajpurWorld(
     queueDecor('legacy_palm', lx, lz, randRange(0, 360), randRange(8.8, 12.0), 'trunk');
   }
 
-  // B. Secondary Woodland Broadleaf Trees & Coastal Coconut Palms across hills
+  // B. Secondary Woodland Broadleaf Trees & Coastal Coconut Palms across hills (ALL solid trunk colliders!)
   const extraTreeCount = quality === 0 ? 22 : 44;
   for (let i = 0; i < extraTreeCount; i++) {
     const tx = randRange(-154.0, 154.0);
@@ -1069,9 +1109,9 @@ export function buildDinajpurWorld(
     const th = terrain.getGroundHeight(tx, tz);
     if (th <= terrain.waterLevelY + 0.55) continue;
     if (th < terrain.waterLevelY + 2.6) {
-      queueDecor('coconut_palm', tx, tz, randRange(0, 360), randRange(8.2, 11.4), 'none');
+      queueDecor('coconut_palm', tx, tz, randRange(0, 360), randRange(8.2, 11.4), 'trunk');
     } else {
-      queueDecor('litchi_tree', tx, tz, randRange(0, 360), randRange(6.8, 9.8), 'none');
+      queueDecor('litchi_tree', tx, tz, randRange(0, 360), randRange(6.8, 9.8), 'trunk');
     }
   }
 
@@ -1093,23 +1133,50 @@ export function buildDinajpurWorld(
       if (!entry || entry.parts.length === 0) continue;
 
       const [bx, by, bz] = entry.boxSize;
+      const [bcx, bcy, bcz] = entry.boxCenter;
       for (const p of placements) {
         if (p.colliderAdded) continue;
         p.colliderAdded = true;
         const sx = bx * p.scale;
         const sy = by * p.scale;
         const sz = bz * p.scale;
+        const cosR = Math.cos(p.rotYRad);
+        const sinR = Math.sin(p.rotYRad);
+        const localOffX = bcx * p.scale;
+        const localOffZ = bcz * p.scale;
+        const worldCx = p.x + localOffX * cosR + localOffZ * sinR;
+        const worldCz = p.z - localOffX * sinR + localOffZ * cosR;
+        const worldCy = p.y + (Math.abs(bcy) > 0.05 ? bcy * p.scale : sy * 0.48);
+
         if (p.colMode === 'box') {
-          const rotAbs = Math.abs(Math.sin(p.rotYRad));
-          const effX = sx * (1 - rotAbs) + sz * rotAbs;
-          const effZ = sz * (1 - rotAbs) + sx * rotAbs;
-          addBoxCollider(p.x, p.y + sy * 0.48, p.z, Math.max(0.4, effX * 0.9), Math.max(0.4, sy * 0.94), Math.max(0.4, effZ * 0.9));
+          addBoxCollider(
+            worldCx,
+            worldCy,
+            worldCz,
+            Math.max(0.42, sx * 0.94),
+            Math.max(0.45, sy * 0.96),
+            Math.max(0.42, sz * 0.94),
+            p.rotYRad
+          );
         } else if (p.colMode === 'trunk') {
-          const r = THREE.MathUtils.clamp(p.scale * 0.042, 0.28, 0.52);
-          addBoxCollider(p.x, p.y + 1.9, p.z, r * 2, 3.8, r * 2);
+          const r = THREE.MathUtils.clamp(p.scale * 0.06, 0.38, 0.68);
+          addBoxCollider(p.x, p.y + 2.0, p.z, r * 2, 4.0, r * 2);
+        } else if (p.colMode === 'pole') {
+          addBoxCollider(p.x, p.y + 2.6, p.z, 0.38, 5.2, 0.38);
+        } else if (p.colMode === 'gate_pillars') {
+          // Solid left & right gate columns while keeping central gateway completely walkable!
+          const halfSpan = Math.max(1.85, Math.max(sx, sz) * 0.42);
+          const pillarW = Math.max(0.65, Math.min(sx, sz) * 0.55);
+          const pillarH = Math.max(3.2, sy * 0.95);
+          for (const side of [-1, 1]) {
+            const ox = side * halfSpan;
+            const px = worldCx + ox * cosR;
+            const pz = worldCz - ox * sinR;
+            addBoxCollider(px, p.y + pillarH * 0.5, pz, pillarW, pillarH, pillarW, p.rotYRad);
+          }
         } else if (p.colMode === 'cylinder') {
-          const d = Math.max(0.8, Math.max(sx, sz) * 0.92);
-          addBoxCollider(p.x, p.y + sy * 0.48, p.z, d, Math.max(0.5, sy * 0.95), d);
+          const d = Math.max(0.85, Math.max(sx, sz) * 0.94);
+          addBoxCollider(worldCx, worldCy, worldCz, d, Math.max(0.5, sy * 0.96), d);
         } else if (p.colMode === 'bridge') {
           // Walkable bridge roadway deck at y = p.y + 1.70 * scale + smooth stepped approach ramps on North & South ends!
           const deckTop = p.y + 1.7 * p.scale;
@@ -1175,6 +1242,9 @@ export function buildDinajpurWorld(
   // 5B. 3D SOLID TERRAIN-HUGGING DINAJPUR HIGHWAYS, ROUNDABOUTS & ATMOSPHERE
   // ===========================================================================
   roadNetwork = buildDinajpurRoadNetwork(scene, terrain, isClearOfBuildings);
+  for (const pc of roadNetwork.propColliders) {
+    addBoxCollider(pc.cx, pc.cy, pc.cz, pc.sx, pc.sy, pc.sz);
+  }
   atmosphere = buildDinajpurAtmosphere(
     scene,
     terrain,
@@ -1333,7 +1403,8 @@ export function buildDinajpurWorld(
 
   const spawnSupplyAirdropAt = (x: number, z: number): WorldLootCrate => {
     const dryPt = terrain.findDryLandPos(x, z, 0);
-    const targetY = dryPt.y;
+    const roadY = roadNetwork ? roadNetwork.sampleRoadFloor(dryPt.x, dryPt.z, dryPt.y, 2.5) : -9999;
+    const targetY = Math.max(dryPt.y, roadY);
     const startY = targetY + 68;
 
     const group = new THREE.Group();
@@ -1486,7 +1557,8 @@ export function buildDinajpurWorld(
   ];
   for (const [lx, lz, ltype] of peakLootRing) {
     const pt = terrain.findDryLandPos(lx, lz, 0);
-    spawnLootCrateAt(pt.x, pt.y, pt.z, ltype);
+    const roadY = roadNetwork ? roadNetwork.sampleRoadFloor(pt.x, pt.z, pt.y, 2.5) : -9999;
+    spawnLootCrateAt(pt.x, Math.max(pt.y, roadY), pt.z, ltype);
   }
 
   // Spawn interior loot crates right inside enterable houses, stores, motels & Clock Tower halls!
@@ -1547,6 +1619,8 @@ export function buildDinajpurWorld(
     colliders,
     walkableSurfaces,
     meshCollider,
+    sampleRoadFloor: (x: number, z: number, footY: number, maxStepUp = 1.45) =>
+      roadNetwork ? roadNetwork.sampleRoadFloor(x, z, footY, maxStepUp) : -9999,
     isClearOfBuildings,
     lootCrates,
     waterMesh,
@@ -1577,6 +1651,51 @@ export function buildDinajpurWorld(
       airdropBeaconGeo.dispose();
       chuteCanopyGeo.dispose();
       chuteCordGeo.dispose();
+      for (const sp of skySprites) {
+        const mat = sp.material as THREE.SpriteMaterial;
+        mat.map?.dispose();
+        mat.dispose();
+      }
+      const isInsideNode = (obj: THREE.Object3D, ancestor: THREE.Object3D): boolean => {
+        let cur: THREE.Object3D | null = obj;
+        while (cur) {
+          if (cur === ancestor) return true;
+          cur = cur.parent;
+        }
+        return false;
+      };
+      const disposedLootMats = new Set<THREE.Material>();
+      for (const crate of lootCrates) {
+        crate.group.traverse((obj) => {
+          const sp = obj as THREE.Sprite;
+          if (sp.isSprite) {
+            const sm = sp.material as THREE.SpriteMaterial;
+            if (!disposedLootMats.has(sm)) {
+              disposedLootMats.add(sm);
+              sm.map?.dispose();
+              sm.dispose();
+            }
+            return;
+          }
+          const mesh = obj as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            // Never dispose shared template materials owned by assetLibrary GLBs
+            if (
+              (crate.hasGlbCrate && !crate.isAirdrop && isInsideNode(obj, crate.crateSlot)) ||
+              (crate.hasGlbWeapon && !crate.isAirdrop && isInsideNode(obj, crate.spinner))
+            ) {
+              return;
+            }
+            const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            for (const m of ms) {
+              if (m && !disposedLootMats.has(m)) {
+                disposedLootMats.add(m);
+                m.dispose();
+              }
+            }
+          }
+        });
+      }
       for (const im of decorInstancedMeshes) {
         im.dispose();
       }

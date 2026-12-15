@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -39,6 +39,12 @@ interface CustomHudEditorProps {
 
 export const CustomHudEditor: React.FC<CustomHudEditorProps> = ({ onClose }) => {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    };
+  }, []);
   const dragRef = useRef<{
     id: HudElementId;
     pointerId: number;
@@ -120,7 +126,9 @@ export const CustomHudEditor: React.FC<CustomHudEditorProps> = ({ onClose }) => 
   const handleSave = () => {
     hudSettingsStore.setLayout(draft);
     setSavedToast(true);
-    window.setTimeout(() => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
       setSavedToast(false);
       onClose();
     }, 380);

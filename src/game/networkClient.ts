@@ -516,10 +516,17 @@ class NetworkClient {
 
       ws.onclose = () => {
         const wasInRoom = this.snapshot.inRoom;
+        const wasConnecting = this.snapshot.connecting;
         this.clearTimers();
         this.ws = null;
         if (wasInRoom) {
           this.snapshot = this.createEmptySnapshot('লাইভ সার্ভার থেকে সংযোগ বিচ্ছিন্ন হয়েছে।');
+          this.snapshot.isError = true;
+          this.emit();
+        } else if (wasConnecting) {
+          this.snapshot.connecting = false;
+          this.snapshot.connected = false;
+          this.snapshot.statusMessage = 'লাইভ সার্ভারে সংযোগ বিচ্ছিন্ন — আবার চেষ্টা করুন।';
           this.snapshot.isError = true;
           this.emit();
         }
@@ -676,6 +683,7 @@ class NetworkClient {
       this.snapshot.connecting = false;
       this.snapshot.statusMessage = String(msg.message ?? 'সার্ভার ত্রুটি হয়েছে।');
       this.snapshot.isError = true;
+      clearInviteRoomParam();
       this.emit();
     }
   }

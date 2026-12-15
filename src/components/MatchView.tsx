@@ -97,7 +97,11 @@ export const MatchView: React.FC<MatchViewProps> = ({
     }
   }, []);
 
+  const settingsOpenRef = useRef(settingsOpen);
+  settingsOpenRef.current = settingsOpen;
+
   const toggleFullMap = useCallback(() => {
+    if (settingsOpenRef.current) return;
     setFullMapOpen((prev) => {
       const next = !prev;
       if (next) engineRef.current?.exitPointerLock();
@@ -111,6 +115,9 @@ export const MatchView: React.FC<MatchViewProps> = ({
     setSettingsOpen(true);
   };
 
+  const initialMobileRef = useRef(mobileControlsEnabled);
+  initialMobileRef.current = mobileControlsEnabled;
+
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -120,7 +127,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       characterId,
       dropPoiId,
       quality,
-      mobileControlsEnabled,
+      mobileControlsEnabled: initialMobileRef.current,
       onHudUpdate: (snap) => setHud(snap),
       onToggleFullMap: toggleFullMap,
     });
@@ -130,7 +137,42 @@ export const MatchView: React.FC<MatchViewProps> = ({
       controls.dispose();
       engineRef.current = null;
     };
-  }, [characterId, dropPoiId, quality, mobileControlsEnabled, toggleFullMap]);
+  }, [characterId, dropPoiId, quality, toggleFullMap]);
+
+  // Seamlessly switch Touch HUD ON/OFF mid-match without resetting the 3D match!
+  useEffect(() => {
+    lookPointerRef.current = null;
+    fireDragPointerRef.current = null;
+    leftFirePointerIdRef.current = null;
+    engineRef.current?.setMobileControlsEnabled(mobileControlsEnabled);
+  }, [mobileControlsEnabled]);
+
+  // Pause combat inputs & release any held touch pointers when Settings, Full Map, or Match End is active
+  const matchEnded = Boolean(hud?.matchEnded);
+  useEffect(() => {
+    const paused = settingsOpen || fullMapOpen;
+    engineRef.current?.setInputPaused(paused);
+    if (paused || matchEnded) {
+      lookPointerRef.current = null;
+      fireDragPointerRef.current = null;
+      leftFirePointerIdRef.current = null;
+      engineRef.current?.setMobileFiring(false);
+      engineRef.current?.setMobileMove(0, 0);
+    }
+  }, [settingsOpen, fullMapOpen, matchEnded]);
+
+  // Allow Escape key to close Settings or Full Map cleanly
+  useEffect(() => {
+    if (!settingsOpen && !fullMapOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        if (settingsOpen) setSettingsOpen(false);
+        else if (fullMapOpen) setFullMapOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [settingsOpen, fullMapOpen]);
 
   const baseTouchSens = 0.0046;
   const dragFireMult = hudSettings.sensitivity.dragFire;
@@ -416,7 +458,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       })()}
 
       {/* 2B. Top-Center Banners, Team Ping, Killfeed & Portrait Hint */}
-      <div className="pointer-events-none absolute top-11 sm:top-12 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 w-[min(64vw,460px)] text-center">
+      <div className="pointer-events-none absolute top-14 sm:top-16 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 w-[min(64vw,460px)] text-center">
         {isPortraitPhone && !portraitTipDismissed && !hud?.matchEnded && (
           <div
             onPointerDown={(e) => e.stopPropagation()}

@@ -135,6 +135,15 @@ export class SpatialMeshCollider {
     }
   }
 
+  public clear(): void {
+    this.tris.length = 0;
+    this.grid.clear();
+    this.stampCounter = 1;
+    if (this.visitedStamp.length > 0) {
+      this.visitedStamp.fill(0);
+    }
+  }
+
   private nextStamp(): number {
     this.stampCounter++;
     if (this.stampCounter >= 0xfffffffe) {
@@ -145,7 +154,7 @@ export class SpatialMeshCollider {
   }
 
   /**
-   * Finds highest walkable architectural floor/stair surface under (x, z) reachable from current footY.
+   * Finds highest walkable architectural floor/stair/road surface under (x, z) reachable from current footY.
    */
   public sampleWalkableFloor(x: number, z: number, footY: number, maxStepUp = 0.72): number {
     if (this.tris.length === 0) return -9999;
@@ -159,7 +168,7 @@ export class SpatialMeshCollider {
 
     for (let k = 0; k < bucket.length; k++) {
       const t = this.tris[bucket[k]];
-      // Walkable slope check (normal Y >= 0.55 => slope <= ~56 deg, includes stairs & ramps)
+      // Walkable slope check (normal Y >= 0.55 => slope <= ~56 deg, includes stairs, roads & ramps)
       if (Math.abs(t.ny) < 0.55) continue;
       if (x < t.minX - 0.04 || x > t.maxX + 0.04 || z < t.minZ - 0.04 || z > t.maxZ + 0.04) continue;
       if (t.minY > maxYAllowed) continue;
@@ -181,23 +190,136 @@ export class SpatialMeshCollider {
   }
 
   /**
-   * Pushes a vertical character cylinder (pos.y + stepHeight .. pos.y + height) smoothly out of
-   * steep architectural walls (`|ny| < 0.55`), allowing smooth wall-sliding and open doorways!
+   * Swept horizontal anti-tunneling check against steep 3D wall triangles (`|ny| < 0.58`).
+   * Prevents characters from passing through thin single-sided GLB building/fence walls on fast sprints
+   * or low FPS frames, sliding remaining motion smoothly along the entry side of the wall.
    */
-  public resolveWallCollision(pos: THREE.Vector3, radius: number, stepHeight = 0.58, height = 1.65): void {
+  public preventWallTunneling(
+    prevX: number,
+    prevZ: number,
+    pos: THREE.Vector3,
+    radius: number,
+    stepHeight = 0.44,
+    height = 1.62
+  ): void {
+    if (this.tris.length === 0) return;
+    const mx = pos.x - prevX;
+    const mz = pos.z - prevZ;
+    const moveDist = Math.hypot(mx, mz);
+    if (moveDist < 1e-4) return;
+
+    const dirX = mx / moveDist;
+    const dirZ = mz / moveDist;
+    const probeDist = moveDist + radius + 0.04;
+
+    const segMinX = Math.min(prevX, pos.x) - radius - 0.1;
+    const segMaxX = Math.max(prevX, pos.x) + radius + 0.1;
+    const segMinZ = Math.min(prevZ, pos.z) - radius - 0.1;
+    const segMaxZ = Math.max(prevZ, pos.z) + radius + 0.1;
+    const minY = pos.y + stepHeight;
+    const maxY = pos.y + height;
+
+    const gx0 = Math.floor(segMinX / this.cellSize);
+    const gx1 = Math.floor(segMaxX / this.cellSize);
+    const gz0 = Math.floor(segMinZ / this.cellSize);
+    const gz1 = Math.floor(segMaxZ / this.cellSize);
+
+    const sampleHeights = [
+      pos.y + stepHeight + 0.08,
+      pos.y + Math.min(height - 0.45, stepHeight + 0.52),
+      pos.y + height - 0.22,
+    ];
+
+    const stamp = this.nextStamp();
+    let bestT = probeDist;
+    let hitNx = 0;
+    let hitNz = 0;
+    let hitFound = false;
+
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const bucket = this.grid.get(this.hashCell(gx, gz));
+        if (!bucket) continue;
+        for (let k = 0; k < bucket.length; k++) {
+          const idx = bucket[k];
+          if (this.visitedStamp[idx] === stamp) continue;
+          this.visitedStamp[idx] = stamp;
+
+          const t = this.tris[idx];
+          if (Math.abs(t.ny) >= 0.58) continue;
+          if (t.maxY < minY || t.minY > maxY) continue;
+          if (t.maxX < segMinX || t.minX > segMaxX || t.maxZ < segMinZ || t.minZ > segMaxZ) continue;
+
+          for (let hIdx = 0; hIdx < sampleHeights.length; hIdx++) {
+            const sy = sampleHeights[hIdx];
+            if (sy < t.minY - 0.03 || sy > t.maxY + 0.03) continue;
+            const d = intersectRayTri(prevX, sy, prevZ, dirX, 0, dirZ, t, bestT);
+            if (d > 0.001 && d < bestT) {
+              const nLen = Math.hypot(t.nx, t.nz);
+              if (nLen > 1e-4) {
+                let hnx = t.nx / nLen;
+                let hnz = t.nz / nLen;
+                // Orient horizontal wall normal strictly back toward the entry (prev) side
+                if (hnx * dirX + hnz * dirZ > 0) {
+                  hnx = -hnx;
+                  hnz = -hnz;
+                }
+                bestT = d;
+                hitNx = hnx;
+                hitNz = hnz;
+                hitFound = true;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (hitFound) {
+      const safeDist = Math.max(0, bestT - radius - 0.015);
+      const hitX = prevX + dirX * safeDist;
+      const hitZ = prevZ + dirZ * safeDist;
+      const remX = pos.x - hitX;
+      const remZ = pos.z - hitZ;
+      // Remove inward component along wall normal so player slides cleanly along the entry side
+      const intoWall = remX * hitNx + remZ * hitNz;
+      if (intoWall < 0) {
+        pos.x = hitX + (remX - hitNx * intoWall);
+        pos.z = hitZ + (remZ - hitNz * intoWall);
+      } else {
+        pos.x = hitX;
+        pos.z = hitZ;
+      }
+    }
+  }
+
+  /**
+   * Pushes a vertical character cylinder (pos.y + stepHeight .. pos.y + height) smoothly out of
+   * steep architectural walls (`|ny| < 0.58`), sampling multiple body heights and preserving
+   * entry side so thin GLB walls can NEVER shove a character through to the opposite side!
+   */
+  public resolveWallCollision(
+    pos: THREE.Vector3,
+    radius: number,
+    stepHeight = 0.44,
+    height = 1.62,
+    prevX?: number,
+    prevZ?: number
+  ): void {
     if (this.tris.length === 0) return;
     const minY = pos.y + stepHeight;
     const maxY = pos.y + height;
     const rSq = radius * radius;
+    const hasPrev = prevX !== undefined && prevZ !== undefined;
 
-    const gx0 = Math.floor((pos.x - radius) / this.cellSize);
-    const gx1 = Math.floor((pos.x + radius) / this.cellSize);
-    const gz0 = Math.floor((pos.z - radius) / this.cellSize);
-    const gz1 = Math.floor((pos.z + radius) / this.cellSize);
-
-    // 2 relaxation passes for crisp corner sliding
-    for (let pass = 0; pass < 2; pass++) {
+    // 3 relaxation passes with fresh cell bounds for crisp corner sliding
+    for (let pass = 0; pass < 3; pass++) {
+      const gx0 = Math.floor((pos.x - radius) / this.cellSize);
+      const gx1 = Math.floor((pos.x + radius) / this.cellSize);
+      const gz0 = Math.floor((pos.z - radius) / this.cellSize);
+      const gz1 = Math.floor((pos.z + radius) / this.cellSize);
       const stamp = this.nextStamp();
+
       for (let gx = gx0; gx <= gx1; gx++) {
         for (let gz = gz0; gz <= gz1; gz++) {
           const bucket = this.grid.get(this.hashCell(gx, gz));
@@ -209,22 +331,69 @@ export class SpatialMeshCollider {
 
             const t = this.tris[idx];
             // Only steep wall triangles block horizontal motion
-            if (Math.abs(t.ny) >= 0.55) continue;
+            if (Math.abs(t.ny) >= 0.58) continue;
             if (t.maxY < minY || t.minY > maxY) continue;
             if (pos.x + radius < t.minX || pos.x - radius > t.maxX) continue;
             if (pos.z + radius < t.minZ || pos.z - radius > t.maxZ) continue;
 
-            // Compute closest point on triangle to vertical sample at chest height (midY)
-            const sampleY = Math.max(t.minY, Math.min(t.maxY, pos.y + 1.05));
-            const cp = closestPointOnTriangle(pos.x, sampleY, pos.z, t);
-            const dx = pos.x - cp[0];
-            const dz = pos.z - cp[2];
-            const dSq = dx * dx + dz * dz;
-            if (dSq < rSq && dSq > 1e-8) {
-              const dist = Math.sqrt(dSq);
-              const push = radius - dist;
-              pos.x += (dx / dist) * push;
-              pos.z += (dz / dist) * push;
+            // Sample BOTH lower-torso and upper-chest heights so half-walls, sills & angled walls all block!
+            const yLow = Math.max(t.minY, Math.min(t.maxY, pos.y + stepHeight + 0.16));
+            const yHigh = Math.max(t.minY, Math.min(t.maxY, pos.y + height - 0.34));
+            const cp1 = closestPointOnTriangle(pos.x, yLow, pos.z, t);
+            let dx = pos.x - cp1[0];
+            let dz = pos.z - cp1[2];
+            let dSq = dx * dx + dz * dz;
+
+            if (Math.abs(yHigh - yLow) > 0.05) {
+              const cp2 = closestPointOnTriangle(pos.x, yHigh, pos.z, t);
+              const dx2 = pos.x - cp2[0];
+              const dz2 = pos.z - cp2[2];
+              const dSq2 = dx2 * dx2 + dz2 * dz2;
+              if (dSq2 < dSq) {
+                dx = dx2;
+                dz = dz2;
+                dSq = dSq2;
+              }
+            }
+
+            if (dSq < rSq) {
+              const nLen = Math.hypot(t.nx, t.nz);
+              let pushX = 0;
+              let pushZ = 0;
+              if (dSq > 1e-8) {
+                const dist = Math.sqrt(dSq);
+                pushX = dx / dist;
+                pushZ = dz / dist;
+                // Guard against thin-wall flip: if prev position was on the opposite side of this plane, push BACK to prev side!
+                if (hasPrev && nLen > 1e-4) {
+                  const hnx = t.nx / nLen;
+                  const hnz = t.nz / nLen;
+                  const prevSide = (prevX! - t.ax) * hnx + (prevZ! - t.az) * hnz;
+                  const curSide = (pos.x - t.ax) * hnx + (pos.z - t.az) * hnz;
+                  if (prevSide * curSide < -1e-4 && Math.abs(prevSide) > 0.01) {
+                    const sign = prevSide >= 0 ? 1 : -1;
+                    const pushBack = Math.abs(curSide) + radius;
+                    pos.x += hnx * sign * pushBack;
+                    pos.z += hnz * sign * pushBack;
+                    continue;
+                  }
+                }
+                const push = radius - dist;
+                pos.x += pushX * push;
+                pos.z += pushZ * push;
+              } else if (nLen > 1e-4) {
+                let hnx = t.nx / nLen;
+                let hnz = t.nz / nLen;
+                if (hasPrev) {
+                  const prevSide = (prevX! - t.ax) * hnx + (prevZ! - t.az) * hnz;
+                  if (prevSide < 0) {
+                    hnx = -hnx;
+                    hnz = -hnz;
+                  }
+                }
+                pos.x += hnx * radius;
+                pos.z += hnz * radius;
+              }
             }
           }
         }

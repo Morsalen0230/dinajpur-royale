@@ -1,9 +1,12 @@
 services:
   - type: web
-    name: dinajpur-royale-relay
+    name: bengal-battlegrounds
     runtime: node
-    rootDir: tools/relay-server
     plan: free
-    buildCommand: npm install
+    buildCommand: npm install && npm run build
     startCommand: npm start
-    healthCheckPath: /health
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+

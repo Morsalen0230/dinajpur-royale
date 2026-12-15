@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { QualityPreset } from './gameData';
 import { TerrainHeightmap } from './terrainHeightmap';
+import { detectDeviceMemoryProfile } from './webglUtils';
 
 export interface AtmosphereHandle {
   update: (dt: number, elapsed: number, playerX: number, playerZ: number) => void;
@@ -193,6 +194,9 @@ export function buildDinajpurAtmosphere(
     skyMat.dispose();
   });
 
+  const memProfile = detectDeviceMemoryProfile();
+  const isUltraLite = quality === 0 && memProfile.isUltraLowRam;
+
   // 2. Drifting Soft Tropical Clouds
   const cloudTex = createSoftCloudTexture();
   const cloudMat = new THREE.SpriteMaterial({
@@ -203,7 +207,7 @@ export function buildDinajpurAtmosphere(
     fog: false,
   });
   const cloudRng = mulberry32(55219);
-  const cloudCount = quality === 0 ? 8 : quality === 1 ? 12 : 16;
+  const cloudCount = isUltraLite ? 5 : quality === 0 ? 8 : quality === 1 ? 12 : 16;
   const clouds: Array<{ sprite: THREE.Sprite; speed: number; baseY: number }> = [];
   for (let i = 0; i < cloudCount; i++) {
     const sp = new THREE.Sprite(cloudMat);
@@ -272,7 +276,7 @@ export function buildDinajpurAtmosphere(
   });
 
   const floraRng = mulberry32(773192);
-  const grassMax = quality === 0 ? 180 : quality === 1 ? 360 : 560;
+  const grassMax = isUltraLite ? 85 : quality === 0 ? 150 : quality === 1 ? 320 : 520;
   const grassSpots: Array<{ x: number; y: number; z: number; rot: number; sc: number; shade: number }> = [];
   const flowerSpots: Array<{ x: number; y: number; z: number; sc: number; colIdx: number }> = [];
 
@@ -385,7 +389,9 @@ export function buildDinajpurAtmosphere(
     { cx: -84, cz: -70, radius: 48, alt: 44, speed: 0.21, phase: 2.3 },
   ];
 
-  for (const bs of birdSpecs) {
+  const activeBirdSpecs = isUltraLite ? birdSpecs.slice(0, 2) : quality === 0 ? birdSpecs.slice(0, 3) : birdSpecs;
+
+  for (const bs of activeBirdSpecs) {
     const pivot = new THREE.Group();
     const leftWing = new THREE.Mesh(birdWingGeo, birdMat);
     leftWing.position.x = -0.36;
@@ -408,16 +414,23 @@ export function buildDinajpurAtmosphere(
       if ((obj as THREE.Mesh).isMesh) {
         const m = obj as THREE.Mesh;
         if (/ocean|water/i.test(m.name)) {
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const mat of mats) {
+          const cloneWaterMat = (mat: THREE.Material): THREE.Material => {
             if (mat && 'map' in mat) {
-              const sm = mat as THREE.MeshStandardMaterial;
+              const sm = mat.clone() as THREE.MeshStandardMaterial;
               sm.map = waterTex;
               sm.color.setHex(0xffffff);
               sm.roughness = 0.2;
               sm.metalness = 0.3;
               sm.needsUpdate = true;
+              disposables.push(() => sm.dispose());
+              return sm;
             }
+            return mat;
+          };
+          if (Array.isArray(m.material)) {
+            m.material = m.material.map(cloneWaterMat);
+          } else if (m.material) {
+            m.material = cloneWaterMat(m.material);
           }
         }
       }

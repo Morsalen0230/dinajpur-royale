@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { CHARACTERS, CharacterId, WeaponId } from './gameData';
 import { applyDinajpurClockTowerRedesign } from './clockTowerRedesign';
+import { detectDeviceMemoryProfile } from './webglUtils';
 
 export type AnimStateKey =
   | 'idle_armed'
@@ -52,13 +53,14 @@ export interface InstancedMeshPart {
 export interface DecorCatalogEntry {
   parts: InstancedMeshPart[];
   boxSize: [number, number, number];
+  boxCenter: [number, number, number];
 }
 
 // ============================================================================
 // EXACT REPOSITORY PRE-BAKED ASSET MANIFEST (converted 1:1 from Godot .scn!)
 // ============================================================================
 const HERO_FBX_URL = '/assets/characters/hero_base.fbx';
-const HERO_DIFFUSE_URL = '/assets/characters/hero_base_0.png?v=2';
+const HERO_DIFFUSE_URL = '/assets/characters/hero_base_0.jpg?v=3';
 
 const ANIM_FBX_SPECS: Array<{ key: AnimStateKey; url: string; inPlace: boolean }> = [
   { key: 'run_armed', url: '/assets/characters/anim_run_forward.fbx', inPlace: true },
@@ -212,10 +214,70 @@ function subclipSeconds(clip: THREE.AnimationClip, name: string, startSec: numbe
 }
 
 /**
+ * Downscales oversized textures in-memory on 1GB-3GB low-RAM devices so WebGL VRAM
+ * stays well inside mobile GPU budgets without altering desktop/high-RAM crispness.
+ */
+function downscaleTextureForRamBudget(tex: THREE.Texture | null | undefined, maxDim: number): void {
+  if (!tex || maxDim >= 2048 || typeof document === 'undefined') return;
+  const img = tex.image as (HTMLImageElement | HTMLCanvasElement | ImageBitmap) | undefined;
+  if (!img) return;
+  const w = 'naturalWidth' in img ? img.naturalWidth || img.width : img.width;
+  const h = 'naturalHeight' in img ? img.naturalHeight || img.height : img.height;
+  if (!w || !h || (w <= maxDim && h <= maxDim)) return;
+
+  const scale = maxDim / Math.max(w, h);
+  const nw = Math.max(64, Math.round(w * scale));
+  const nh = Math.max(64, Math.round(h * scale));
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = nw;
+    canvas.height = nh;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(img as CanvasImageSource, 0, 0, nw, nh);
+    // Release ImageBitmap immediately if supported so mobile RAM drops right away
+    if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap && typeof img.close === 'function') {
+      img.close();
+    }
+    tex.image = canvas;
+    tex.generateMipmaps = maxDim >= 1024;
+    if (!tex.generateMipmaps) {
+      tex.minFilter = THREE.LinearFilter;
+    }
+    tex.needsUpdate = true;
+  } catch {
+    // Keep original texture if canvas resize is unsupported
+  }
+}
+
+function disposeObjectHierarchyResources(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry?.dispose();
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (!m) continue;
+      const std = m as THREE.MeshStandardMaterial;
+      std.map?.dispose();
+      std.normalMap?.dispose();
+      std.roughnessMap?.dispose();
+      std.metalnessMap?.dispose();
+      std.emissiveMap?.dispose();
+      std.aoMap?.dispose();
+      m.dispose();
+    }
+  });
+}
+
+/**
  * Ensures every loaded GLB material has sRGB color texture, sane outdoor PBR roughness/metalness,
- * and never renders pitch-black under Three.js hemisphere+sun lighting.
+ * downscales textures on 1GB-3GB low-RAM devices, and never renders pitch-black.
  */
 function polishRepoMaterials(root: THREE.Object3D, doubleSidedOverride?: boolean): void {
+  const maxTexDim = detectDeviceMemoryProfile().maxTextureSize;
+  const seenTextures = new Set<THREE.Texture>();
+
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -225,7 +287,33 @@ function polishRepoMaterials(root: THREE.Object3D, doubleSidedOverride?: boolean
       const std = m as THREE.MeshStandardMaterial;
       if (std.map) {
         std.map.colorSpace = THREE.SRGBColorSpace;
+        if (!seenTextures.has(std.map)) {
+          seenTextures.add(std.map);
+          downscaleTextureForRamBudget(std.map, maxTexDim);
+        }
         std.map.needsUpdate = true;
+      }
+      // On 1GB-2GB ultra-low-RAM phones, drop optional secondary PBR maps to save VRAM & shader cost
+      if (maxTexDim <= 512) {
+        if (std.normalMap) {
+          std.normalMap.dispose();
+          std.normalMap = null;
+        }
+        if (std.roughnessMap) {
+          std.roughnessMap.dispose();
+          std.roughnessMap = null;
+        }
+        if (std.metalnessMap) {
+          std.metalnessMap.dispose();
+          std.metalnessMap = null;
+        }
+      } else {
+        for (const extraTex of [std.normalMap, std.roughnessMap, std.metalnessMap, std.emissiveMap]) {
+          if (extraTex && !seenTextures.has(extraTex)) {
+            seenTextures.add(extraTex);
+            downscaleTextureForRamBudget(extraTex, maxTexDim);
+          }
+        }
       }
       if (typeof std.metalness === 'number') {
         std.metalness = Math.min(std.metalness, 0.45);
@@ -242,6 +330,11 @@ function polishRepoMaterials(root: THREE.Object3D, doubleSidedOverride?: boolean
 }
 
 function upgradeHeroFbxMaterials(root: THREE.Object3D, fallbackDiffuse: THREE.Texture | null): void {
+  const maxTexDim = detectDeviceMemoryProfile().maxTextureSize;
+  if (fallbackDiffuse) {
+    downscaleTextureForRamBudget(fallbackDiffuse, maxTexDim);
+  }
+
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -253,6 +346,7 @@ function upgradeHeroFbxMaterials(root: THREE.Object3D, fallbackDiffuse: THREE.Te
       const isReflector = /reflector|marker/i.test(rawMat.name || '');
       if (isReflector) {
         reflectorIndices.add(matIdx);
+        rawMat.dispose();
         const hidden = new THREE.MeshStandardMaterial({
           name: rawMat.name,
           visible: false,
@@ -264,10 +358,16 @@ function upgradeHeroFbxMaterials(root: THREE.Object3D, fallbackDiffuse: THREE.Te
       }
 
       const phong = rawMat as THREE.MeshPhongMaterial & THREE.MeshStandardMaterial;
-      // Prefer our cleaned hero_base_0.png (with all mocap eye-marker patches removed) over the dirty FBX-embedded map
+      // Prefer our cleaned lightweight hero_base_0.jpg over the dirty FBX-embedded map, and free replaced embedded maps!
       const cleanMap = fallbackDiffuse ?? phong.map;
+      if (fallbackDiffuse && phong.map && phong.map !== fallbackDiffuse) {
+        phong.map.dispose();
+      }
+      if (phong.normalMap) phong.normalMap.dispose();
+      if (phong.specularMap) phong.specularMap.dispose();
       if (cleanMap) {
         cleanMap.colorSpace = THREE.SRGBColorSpace;
+        if (!fallbackDiffuse) downscaleTextureForRamBudget(cleanMap, maxTexDim);
         cleanMap.needsUpdate = true;
       }
       const next = new THREE.MeshStandardMaterial({
@@ -283,6 +383,7 @@ function upgradeHeroFbxMaterials(root: THREE.Object3D, fallbackDiffuse: THREE.Te
         side: THREE.FrontSide,
       });
       next.needsUpdate = true;
+      rawMat.dispose();
       return next;
     });
 
@@ -393,6 +494,10 @@ function extractNodeParts(node: THREE.Object3D): InstancedMeshPart[] {
         subGeo.computeBoundingSphere();
         parts.push({ geometry: subGeo, material: subMat });
       }
+      // Dispose the intermediate wrapper geometry (subGeo keeps references to shared attributes)
+      geo.index = null;
+      geo.attributes = {};
+      geo.dispose();
     } else {
       parts.push({ geometry: geo, material: mats[0] });
     }
@@ -478,44 +583,75 @@ class AssetLibrary {
   public startStreaming(): void {
     if (this.started) return;
     this.started = true;
-    // 1 hero + 4 weapons + 1 terrain + 1 clock_tower + 1 decor pack + 1 palm + 1 loot + 4 buildings + 9 anims = 23
-    this.totalCount = 1 + 4 + 1 + 1 + 1 + 1 + 1 + 4 + ANIM_FBX_SPECS.length;
+    const profile = detectDeviceMemoryProfile();
+    const animSpecs = profile.isUltraLowRam
+      ? ANIM_FBX_SPECS.filter((s) => s.key !== 'strafe' && s.key !== 'hard_landing' && s.key !== 'swim')
+      : ANIM_FBX_SPECS;
+    const includeLegacyPalm = !profile.isUltraLowRam;
+    // 1 hero + 4 weapons + 1 terrain + 1 clock_tower + 1 decor pack + optional palm + 1 loot + 4 buildings + anims
+    this.totalCount = 1 + 4 + 1 + 1 + 1 + (includeLegacyPalm ? 1 : 0) + 1 + 4 + animSpecs.length;
     this.loadedCount = 0;
-    this.emitProgress('Loading 3D Hero, Weapons & Dinajpur Map...');
-    void this.runStreamPipeline();
+    this.emitProgress(
+      profile.isLowRam
+        ? 'Loading Lite Mode 3D Assets (1-3GB RAM)...'
+        : 'Loading 3D Hero, Weapons & Dinajpur Map...'
+    );
+    void this.runStreamPipeline(animSpecs, includeLegacyPalm, profile.assetConcurrency);
   }
 
-  private async runStreamPipeline(): Promise<void> {
-    // Tier 1: Hero FBX + All 4 Exact Repo Weapons + Terrain + Clock Tower (fast parallel load!)
-    await Promise.all([
-      this.loadHeroFbx(),
-      this.loadWeaponGlb('ar47'),
-      this.loadWeaponGlb('ump'),
-      this.loadWeaponGlb('m1887'),
-      this.loadWeaponGlb('awm'),
-      this.loadTerrainGlb(),
-      this.loadBuildingGlb('clock_tower'),
-    ]);
+  private async runWithConcurrency(tasks: Array<() => Promise<void>>, limit: number): Promise<void> {
+    const workers = Math.max(1, Math.min(limit, tasks.length));
+    let cursor = 0;
+    const runWorker = async () => {
+      while (cursor < tasks.length) {
+        const idx = cursor++;
+        await tasks[idx]();
+      }
+    };
+    await Promise.all(Array.from({ length: workers }, () => runWorker()));
+  }
 
-    // Tier 2: Decor Pack (all 31 trees/props) + Legacy Palm + Skull Loot Box + 4 Building Kits
+  private async runStreamPipeline(
+    animSpecs: Array<{ key: AnimStateKey; url: string; inPlace: boolean }>,
+    includeLegacyPalm: boolean,
+    concurrency: number
+  ): Promise<void> {
+    // Tier 1: Hero FBX + Weapons + Terrain + Clock Tower (concurrency-bounded to avoid 1GB/2GB OOM spikes!)
+    await this.runWithConcurrency(
+      [
+        () => this.loadHeroFbx(),
+        () => this.loadWeaponGlb('ar47'),
+        () => this.loadWeaponGlb('ump'),
+        () => this.loadWeaponGlb('m1887'),
+        () => this.loadWeaponGlb('awm'),
+        () => this.loadTerrainGlb(),
+        () => this.loadBuildingGlb('clock_tower'),
+      ],
+      concurrency
+    );
+
+    // Tier 2: Decor Pack + optional Legacy Palm + Loot Box + 4 Building Kits
     this.emitProgress('Loading Dinajpur Trees, Houses & Props...');
-    await Promise.all([
-      this.loadDecorPackGlb(),
-      this.loadLegacyPalmGlb(),
-      this.loadLootBoxGlb(),
-      this.loadBuildingGlb('house'),
-      this.loadBuildingGlb('motel'),
-      this.loadBuildingGlb('colorful'),
-      this.loadBuildingGlb('store'),
-    ]);
+    const tier2Tasks: Array<() => Promise<void>> = [
+      () => this.loadDecorPackGlb(),
+      () => this.loadLootBoxGlb(),
+      () => this.loadBuildingGlb('house'),
+      () => this.loadBuildingGlb('motel'),
+      () => this.loadBuildingGlb('colorful'),
+      () => this.loadBuildingGlb('store'),
+    ];
+    if (includeLegacyPalm) {
+      tier2Tasks.splice(1, 0, () => this.loadLegacyPalmGlb());
+    }
+    await this.runWithConcurrency(tier2Tasks, concurrency);
 
-    // Tier 3: Mixamo FBX Animation Clips
+    // Tier 3: Mixamo FBX Animation Clips (sequentially so temporary FBX geometry is freed immediately)
     this.emitProgress('Loading Character Animations...');
-    for (const spec of ANIM_FBX_SPECS) {
+    for (const spec of animSpecs) {
       await this.loadAnimFbx(spec.key, spec.url, spec.inPlace);
     }
 
-    this.emitProgress('All GitHub Repo 3D Models Ready!');
+    this.emitProgress('All Dinajpur 3D Models Ready!');
   }
 
   private loadFbx(url: string): Promise<THREE.Group> {
@@ -611,6 +747,8 @@ class AssetLibrary {
           this.emitAsset('anim', key);
         }
       }
+      // Free temporary FBX skeleton/mesh/texture memory immediately after extracting the animation clip
+      disposeObjectHierarchyResources(fbx);
     } catch (err) {
       console.warn(`[AssetLibrary] Failed to load animation ${key}:`, err);
     } finally {
@@ -720,20 +858,28 @@ class AssetLibrary {
         const parts = extractNodeParts(child);
         if (parts.length === 0) continue;
 
-        let boxSize: [number, number, number] = [1, 1, 1];
+        const bounds = new THREE.Box3();
+        for (const p of parts) {
+          if (p.geometry.boundingBox) bounds.union(p.geometry.boundingBox);
+        }
+        const bSize = new THREE.Vector3();
+        const bCenter = new THREE.Vector3();
+        if (!bounds.isEmpty()) {
+          bounds.getSize(bSize);
+          bounds.getCenter(bCenter);
+        }
+
+        let boxSize: [number, number, number] = [
+          Math.max(0.2, bSize.x || 1),
+          Math.max(0.2, bSize.y || 1),
+          Math.max(0.2, bSize.z || 1),
+        ];
         const extrasBox = (child.userData as { box_size?: number[] } | undefined)?.box_size;
         if (Array.isArray(extrasBox) && extrasBox.length === 3) {
           boxSize = [extrasBox[0], extrasBox[1], extrasBox[2]];
-        } else {
-          const b = new THREE.Box3();
-          for (const p of parts) {
-            if (p.geometry.boundingBox) b.union(p.geometry.boundingBox);
-          }
-          const s = new THREE.Vector3();
-          b.getSize(s);
-          boxSize = [Math.max(0.2, s.x), Math.max(0.2, s.y), Math.max(0.2, s.z)];
         }
-        this.decorCatalog.set(name, { parts, boxSize });
+        const boxCenter: [number, number, number] = [bCenter.x, bCenter.y, bCenter.z];
+        this.decorCatalog.set(name, { parts, boxSize, boxCenter });
       }
       this.emitAsset('decor');
     } catch (err) {
@@ -749,7 +895,11 @@ class AssetLibrary {
       polishRepoMaterials(raw, true);
       const parts = extractNodeParts(raw);
       if (parts.length > 0) {
-        this.decorCatalog.set('legacy_palm', { parts, boxSize: [0.54, 1.0, 0.54] });
+        this.decorCatalog.set('legacy_palm', {
+          parts,
+          boxSize: [0.54, 1.0, 0.54],
+          boxCenter: [0, 0.5, 0],
+        });
         this.emitAsset('palm');
       }
     } catch (err) {
@@ -851,7 +1001,7 @@ class AssetLibrary {
     });
 
     const applyTint = (cid: CharacterId) => {
-      const spec = CHARACTERS[cid];
+      const spec = CHARACTERS[cid] ?? CHARACTERS.rocky;
       const tint = new THREE.Color(spec.fbxTint);
       for (const m of tintableMats) {
         m.color.copy(tint);

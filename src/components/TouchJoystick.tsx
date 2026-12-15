@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface TouchJoystickProps {
   onChange: (x: number, y: number) => void;
@@ -8,8 +8,17 @@ interface TouchJoystickProps {
 export const TouchJoystick: React.FC<TouchJoystickProps> = ({ onChange, compact = false }) => {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   const [knob, setKnob] = useState({ x: 0, y: 0, active: false, sprinting: false });
   const maxRadius = compact ? 42 : 48;
+
+  useEffect(() => {
+    return () => {
+      pointerIdRef.current = null;
+      onChangeRef.current(0, 0);
+    };
+  }, []);
 
   const updateFromClient = (clientX: number, clientY: number) => {
     const el = baseRef.current;
@@ -28,14 +37,13 @@ export const TouchJoystick: React.FC<TouchJoystickProps> = ({ onChange, compact 
     const ny = dy / maxRadius;
     const sprinting = ny < -0.78;
     setKnob({ x: dx, y: dy, active: true, sprinting });
-    onChange(nx, ny);
+    onChangeRef.current(nx, ny);
   };
 
   const reset = () => {
-    if (pointerIdRef.current === null && !knob.active) return;
     pointerIdRef.current = null;
-    setKnob({ x: 0, y: 0, active: false, sprinting: false });
-    onChange(0, 0);
+    setKnob((prev) => (prev.active || prev.x !== 0 || prev.y !== 0 ? { x: 0, y: 0, active: false, sprinting: false } : prev));
+    onChangeRef.current(0, 0);
   };
 
   return (

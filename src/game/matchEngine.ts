@@ -17,6 +17,7 @@ import { buildDinajpurWorld, ColliderBox, DinajpurWorldData } from './dinajpurWo
 import {
   applyStudioEnvironment,
   createStudioRenderer,
+  detectDeviceMemoryProfile,
   detectSoftwareWebGL,
   startPacedRenderLoop,
 } from './webglUtils';
@@ -165,6 +166,8 @@ export interface MatchEngineControls {
   pickupNearbyLoot: () => void;
   setMobileMove: (x: number, y: number) => void;
   setMobileFiring: (firing: boolean) => void;
+  setMobileControlsEnabled: (enabled: boolean) => void;
+  setInputPaused: (paused: boolean) => void;
   toggleMobileSprint: () => void;
   applyLookDelta: (dx: number, dy: number, sens?: number) => void;
   sendQuickPing: (label?: string) => void;
@@ -228,7 +231,11 @@ function createSeededRng(seed: number): () => number {
 
 export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls {
   const { container, characterId, dropPoiId, quality, onHudUpdate, onToggleFullMap } = opts;
+  let mobileControlsActive = opts.mobileControlsEnabled;
+  let inputPaused = false;
 
+  const memProfile = detectDeviceMemoryProfile();
+  const isUltraLite = quality === 0 && memProfile.isUltraLowRam;
   const isSoftwareGl = detectSoftwareWebGL();
   const renderer = createStudioRenderer(container, quality, isSoftwareGl);
 
@@ -237,17 +244,17 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   scene.background = skyColor;
   // Warm golden-hour atmospheric haze blending seamlessly into the vintage apricot horizon
   scene.fog = new THREE.FogExp2(0xddd1bd, quality === 2 ? 0.00068 : 0.00064);
-  const envTex = applyStudioEnvironment(renderer, scene);
+  const envTex = applyStudioEnvironment(renderer, scene, quality);
 
   const camera = new THREE.PerspectiveCamera(
     70,
     (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
     0.15,
-    quality === 0 ? 640 : 960
+    isUltraLite ? 480 : quality === 0 ? 600 : 960
   );
 
-  // Vintage Golden-Hour Cinematic Daylight Rig (warm amber low-angle key sun + cool sky / warm earth bounce)
-  const hemi = new THREE.HemisphereLight(0xc2dcf5, 0x6b563c, 1.06);
+  // Vintage Golden-Hour Cinematic Daylight Rig (boost HemisphereLight slightly when PMREM is skipped in Smooth/low-RAM mode)
+  const hemi = new THREE.HemisphereLight(0xc2dcf5, 0x6b563c, envTex ? 1.06 : 1.24);
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xffe1ad, 1.72);
@@ -458,7 +465,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   const tracers: TracerBeam[] = [];
   const impacts: ImpactSpark[] = [];
   const impactGeo = new THREE.OctahedronGeometry(0.14, 0);
-  const botCount = isOnlineSquad ? 11 : quality === 0 ? 8 : 11;
+  // Keep online squad bot count fixed at 11 for deterministic sync; scale Solo bots cleanly for 1GB-3GB RAM phones
+  const botCount = isOnlineSquad ? 11 : isUltraLite ? 6 : quality === 0 ? 8 : 11;
   const initialTotalPlayers = botCount + (isOnlineSquad ? Math.max(1, initialRoomSnap.players.length) : 1);
 
   const spawnBots = () => {
@@ -554,7 +562,17 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
 
   const isInsideZone = (x: number, z: number) => Math.hypot(x - zoneCenter.x, z - zoneCenter.y) <= zoneRadius;
 
+  const maxActiveVfx = isUltraLite ? 12 : quality === 0 ? 18 : 32;
+
   const spawnTracer = (start: THREE.Vector3, end: THREE.Vector3, colorHex: string) => {
+    if (tracers.length >= maxActiveVfx) {
+      const oldest = tracers.shift();
+      if (oldest) {
+        scene.remove(oldest.line);
+        oldest.line.geometry.dispose();
+        (oldest.line.material as THREE.Material).dispose();
+      }
+    }
     const geo = new THREE.BufferGeometry().setFromPoints([start.clone(), end.clone()]);
     const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92 });
     const line = new THREE.Line(geo, mat);
@@ -563,6 +581,13 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   };
 
   const spawnImpactSpark = (pt: THREE.Vector3, colorHex: string) => {
+    if (impacts.length >= maxActiveVfx) {
+      const oldest = impacts.shift();
+      if (oldest) {
+        scene.remove(oldest.mesh);
+        (oldest.mesh.material as THREE.Material).dispose();
+      }
+    }
     const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
     const mesh = new THREE.Mesh(impactGeo, mat);
     mesh.position.copy(pt);
@@ -582,16 +607,40 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
         bestDist = meshHit.distance;
       }
 
-      // 2. Active prop/cover/boulder/vehicle AABB colliders (slab test)
-      const invX = Math.abs(dir.x) > 1e-6 ? 1 / dir.x : 1e9;
-      const invY = Math.abs(dir.y) > 1e-6 ? 1 / dir.y : 1e9;
-      const invZ = Math.abs(dir.z) > 1e-6 ? 1 / dir.z : 1e9;
+      // 2. Active prop/cover/boulder/vehicle/tree AABB & rotated OBB colliders (slab test)
       const boxes = world.colliders;
       for (let i = 0; i < boxes.length; i++) {
         const b = boxes[i];
         if (b.active === false) continue;
-        const tx1 = (b.minX - origin.x) * invX;
-        const tx2 = (b.maxX - origin.x) * invX;
+
+        let ox = origin.x;
+        let oz = origin.z;
+        let dx = dir.x;
+        let dz = dir.z;
+        let minX = b.minX;
+        let maxX = b.maxX;
+        let minZ = b.minZ;
+        let maxZ = b.maxZ;
+
+        if (b.cx !== undefined && b.cz !== undefined && b.halfX !== undefined && b.halfZ !== undefined && b.cosR !== undefined && b.sinR !== undefined) {
+          const rx = origin.x - b.cx;
+          const rz = origin.z - b.cz;
+          ox = rx * b.cosR - rz * b.sinR;
+          oz = rx * b.sinR + rz * b.cosR;
+          dx = dir.x * b.cosR - dir.z * b.sinR;
+          dz = dir.x * b.sinR + dir.z * b.cosR;
+          minX = -b.halfX;
+          maxX = b.halfX;
+          minZ = -b.halfZ;
+          maxZ = b.halfZ;
+        }
+
+        const invX = Math.abs(dx) > 1e-6 ? 1 / dx : 1e9;
+        const invY = Math.abs(dir.y) > 1e-6 ? 1 / dir.y : 1e9;
+        const invZ = Math.abs(dz) > 1e-6 ? 1 / dz : 1e9;
+
+        const tx1 = (minX - ox) * invX;
+        const tx2 = (maxX - ox) * invX;
         let tmin = Math.min(tx1, tx2);
         let tmax = Math.max(tx1, tx2);
 
@@ -600,8 +649,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
         tmin = Math.max(tmin, Math.min(ty1, ty2));
         tmax = Math.min(tmax, Math.max(ty1, ty2));
 
-        const tz1 = (b.minZ - origin.z) * invZ;
-        const tz2 = (b.maxZ - origin.z) * invZ;
+        const tz1 = (minZ - oz) * invZ;
+        const tz2 = (maxZ - oz) * invZ;
         tmin = Math.max(tmin, Math.min(tz1, tz2));
         tmax = Math.min(tmax, Math.max(tz1, tz2));
 
@@ -638,34 +687,120 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     return bestDist;
   };
 
-  const resolveColliders = (pos: THREE.Vector3, radius: number, boxes: ColliderBox[]) => {
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
-      if (b.active === false) continue;
-      if (pos.y + 1.55 < b.minY || pos.y + 0.45 > b.maxY) continue;
-      const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
-      const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
-      const dx = pos.x - closestX;
-      const dz = pos.z - closestZ;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < radius * radius) {
-        if (distSq > 0.00001) {
-          const dist = Math.sqrt(distSq);
-          const push = radius - dist;
-          pos.x += (dx / dist) * push;
-          pos.z += (dz / dist) * push;
+  const resolveBoxColliders = (pos: THREE.Vector3, radius: number, boxes: ColliderBox[]) => {
+    const rSq = radius * radius;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < boxes.length; i++) {
+        const b = boxes[i];
+        if (b.active === false) continue;
+        if (pos.y + 1.62 < b.minY || pos.y + 0.36 > b.maxY) continue;
+        // Fast broadphase AABB reject
+        if (pos.x + radius < b.minX || pos.x - radius > b.maxX) continue;
+        if (pos.z + radius < b.minZ || pos.z - radius > b.maxZ) continue;
+
+        if (
+          b.cx !== undefined &&
+          b.cz !== undefined &&
+          b.halfX !== undefined &&
+          b.halfZ !== undefined &&
+          b.cosR !== undefined &&
+          b.sinR !== undefined
+        ) {
+          // Exact rotated 2D OBB vs circle depenetration
+          const relX = pos.x - b.cx;
+          const relZ = pos.z - b.cz;
+          const locX = relX * b.cosR - relZ * b.sinR;
+          const locZ = relX * b.sinR + relZ * b.cosR;
+          const clampX = Math.max(-b.halfX, Math.min(locX, b.halfX));
+          const clampZ = Math.max(-b.halfZ, Math.min(locZ, b.halfZ));
+          let dx = locX - clampX;
+          let dz = locZ - clampZ;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < rSq) {
+            let pushLocX = 0;
+            let pushLocZ = 0;
+            if (dSq > 1e-6) {
+              const dist = Math.sqrt(dSq);
+              const push = radius - dist;
+              pushLocX = (dx / dist) * push;
+              pushLocZ = (dz / dist) * push;
+            } else {
+              // Inside box: push cleanly out along nearest face (never across the box!)
+              const penX = b.halfX - Math.abs(locX);
+              const penZ = b.halfZ - Math.abs(locZ);
+              if (penX <= penZ) {
+                pushLocX = (locX >= 0 ? 1 : -1) * (penX + radius);
+              } else {
+                pushLocZ = (locZ >= 0 ? 1 : -1) * (penZ + radius);
+              }
+            }
+            pos.x += pushLocX * b.cosR + pushLocZ * b.sinR;
+            pos.z += -pushLocX * b.sinR + pushLocZ * b.cosR;
+          }
         } else {
-          pos.x += radius;
+          const closestX = Math.max(b.minX, Math.min(pos.x, b.maxX));
+          const closestZ = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
+          const dx = pos.x - closestX;
+          const dz = pos.z - closestZ;
+          const distSq = dx * dx + dz * dz;
+          if (distSq < rSq) {
+            if (distSq > 1e-6) {
+              const dist = Math.sqrt(distSq);
+              const push = radius - dist;
+              pos.x += (dx / dist) * push;
+              pos.z += (dz / dist) * push;
+            } else {
+              // Center inside AABB: exit via nearest face
+              const toLeft = pos.x - b.minX;
+              const toRight = b.maxX - pos.x;
+              const toBack = pos.z - b.minZ;
+              const toFront = b.maxZ - pos.z;
+              const minPen = Math.min(toLeft, toRight, toBack, toFront);
+              if (minPen === toLeft) pos.x = b.minX - radius;
+              else if (minPen === toRight) pos.x = b.maxX + radius;
+              else if (minPen === toBack) pos.z = b.minZ - radius;
+              else pos.z = b.maxZ + radius;
+            }
+          }
         }
       }
     }
-    if (world) {
-      // Smooth snag-free doorway clearance (tight 0.31m architectural radius + generous 0.65m step height)
-      world.meshCollider.resolveWallCollision(pos, Math.min(radius, 0.31), 0.65, 1.62);
+  };
+
+  /**
+   * Sub-stepped solid horizontal movement: prevents tunneling through thin 3D GLB building walls,
+   * fences, vehicles, and trees at any sprint speed or framerate while keeping doorways smooth!
+   */
+  const moveWithSolidCollision = (
+    pos: THREE.Vector3,
+    deltaX: number,
+    deltaZ: number,
+    radius: number,
+    boxes: ColliderBox[]
+  ) => {
+    const wallRadius = Math.min(radius, 0.36);
+    const totalDist = Math.hypot(deltaX, deltaZ);
+    const steps = Math.max(1, Math.min(12, Math.ceil(totalDist / 0.14)));
+    const sx = deltaX / steps;
+    const sz = deltaZ / steps;
+
+    for (let s = 0; s < steps; s++) {
+      const prevX = pos.x;
+      const prevZ = pos.z;
+      pos.x += sx;
+      pos.z += sz;
+
+      if (world) {
+        world.meshCollider.preventWallTunneling(prevX, prevZ, pos, wallRadius, 0.44, 1.62);
+      }
+      resolveBoxColliders(pos, radius, boxes);
+      if (world) {
+        world.meshCollider.resolveWallCollision(pos, wallRadius, 0.44, 1.62, prevX, prevZ);
+      }
+      // Keep inside island boundary
+      pos.x = Math.max(-176, Math.min(176, pos.x));
+      pos.z = Math.max(-176, Math.min(176, pos.z));
     }
-    // Keep inside island boundary
-    pos.x = Math.max(-176, Math.min(176, pos.x));
-    pos.z = Math.max(-176, Math.min(176, pos.z));
   };
 
   const endMatch = (isWin: boolean, rank: number, killer: string) => {
@@ -685,7 +820,16 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   const checkVictory = () => {
     if (matchEnded) return;
     const aliveBots = bots.reduce((acc, b) => acc + (b.alive ? 1 : 0), 0);
-    if (isAlive && aliveBots === 0 && bots.length > 0) {
+    let anyTeammateAlive = false;
+    if (isOnlineSquad) {
+      for (const mate of remoteTeammates.values()) {
+        if (mate.alive) {
+          anyTeammateAlive = true;
+          break;
+        }
+      }
+    }
+    if ((isAlive || anyTeammateAlive) && aliveBots === 0 && bots.length > 0) {
       endMatch(true, 1, '');
     }
   };
@@ -708,7 +852,30 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
       isAlive = false;
       playerRig.playDeath();
       const aliveBots = bots.reduce((acc, b) => acc + (b.alive ? 1 : 0), 0);
-      endMatch(false, aliveBots + 1, killerName);
+      let aliveRemote = 0;
+      if (isOnlineSquad) {
+        for (const mate of remoteTeammates.values()) {
+          if (mate.alive) aliveRemote += 1;
+        }
+        // Immediately notify teammates so roster & 3D death animation sync with zero delay
+        networkClient.sendPlayerState({
+          x: playerPos.x,
+          y: playerPos.y,
+          z: playerPos.z,
+          yaw: playerYaw,
+          weaponId: weaponSlots[activeSlot],
+          equipped: isGunEquipped,
+          speed: 0,
+          crouch: isCrouching,
+          skydiving: false,
+          inWater: false,
+          hp: 0,
+          armor,
+          alive: false,
+          kills,
+        });
+      }
+      endMatch(false, aliveBots + aliveRemote + 1, killerName);
     }
   };
 
@@ -730,7 +897,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
           ? LootType.WEAPON_SHOTGUN
           : LootType.WEAPON_SNIPER;
       world.spawnLootCrateAt(bot.pos.x - 0.55, bot.pos.y, bot.pos.z, weaponDropType);
-      const supportType = Math.random() < 0.55 ? LootType.MEDKIT : LootType.ARMOR_VEST;
+      const supportType = matchRng() < 0.55 ? LootType.MEDKIT : LootType.ARMOR_VEST;
       world.spawnLootCrateAt(bot.pos.x + 0.55, bot.pos.y, bot.pos.z + 0.35, supportType);
     }
 
@@ -834,6 +1001,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
           scene.remove(mate.rig.root);
           scene.remove(mate.label);
           mate.rig.dispose();
+          (mate.label.material as THREE.SpriteMaterial).map?.dispose();
+          (mate.label.material as THREE.SpriteMaterial).dispose();
           remoteTeammates.delete(peerId);
         }
         killfeedText = `${name} টিম ছেড়ে চলে গেছে`;
@@ -943,6 +1112,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
         clipAmmo[activeSlot] = spec.magSize;
       }
       isGunEquipped = true;
+      isReloading = false;
+      reloadTimer = 0;
       playerRig.setWeapon(wid, true);
     };
 
@@ -1109,7 +1280,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     camera.getWorldDirection(_camDir);
     // Desktop: ZERO artificial bullet magnetism (strict true crosshair accuracy!)
     // Mobile: gentle touch aim-assist ONLY when enabled and crosshair is close to target
-    if (opts.mobileControlsEnabled && isTargetLocked && hudSettingsStore.getState().sensitivity.aimAssist) {
+    if (mobileControlsActive && isTargetLocked && hudSettingsStore.getState().sensitivity.aimAssist) {
       _toTarget.copy(lockedAimPoint).sub(camera.position).normalize();
       _camDir.lerp(_toTarget, 0.34).normalize();
     }
@@ -1201,9 +1372,25 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     playerPitch = Math.max(-1.05, Math.min(0.68, playerPitch - dy * ySign * sens * zoomScale));
   };
 
+  const clearActiveInputs = () => {
+    keys.clear();
+    mouseDownLeft = false;
+    fallbackDragging = false;
+    mobileFiring = false;
+    mobileMoveX = 0;
+    mobileMoveY = 0;
+  };
+
   // Keyboard & Mouse Listeners
   const onKeyDown = (e: KeyboardEvent) => {
     audioManager.unlock();
+    if (e.code === 'KeyM' || e.code === 'Tab') {
+      if (inputPaused && e.code === 'Tab') return;
+      e.preventDefault();
+      onToggleFullMap();
+      return;
+    }
+    if (inputPaused) return;
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === 'Space') triggerJump();
@@ -1217,10 +1404,6 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     else if (e.code === 'Digit1') switchWeaponSlot(0);
     else if (e.code === 'Digit2') switchWeaponSlot(1);
     else if (e.code === 'Digit3') switchWeaponSlot(2);
-    else if (e.code === 'KeyM' || e.code === 'Tab') {
-      e.preventDefault();
-      onToggleFullMap();
-    }
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
@@ -1228,7 +1411,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   };
 
   const onMouseDown = (e: MouseEvent) => {
-    if (opts.mobileControlsEnabled) return;
+    if (mobileControlsActive || inputPaused) return;
     if (e.target !== renderer.domElement) return;
     audioManager.unlock();
     if (e.button === 2) {
@@ -1247,7 +1430,6 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   };
 
   const onMouseUp = (e: MouseEvent) => {
-    if (opts.mobileControlsEnabled) return;
     if (e.button === 0) {
       mouseDownLeft = false;
       fallbackDragging = false;
@@ -1255,7 +1437,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   };
 
   const onMouseMove = (e: MouseEvent) => {
-    if (opts.mobileControlsEnabled) return;
+    if (mobileControlsActive || inputPaused) return;
     if (!isAlive || matchEnded) return;
     if (document.pointerLockElement === renderer.domElement) {
       applyLookDelta(e.movementX, e.movementY, 0.0026, true);
@@ -1266,6 +1448,14 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
       lastMouseY = e.clientY;
       applyLookDelta(dx, dy, 0.0038, true);
     }
+  };
+
+  const onWindowBlur = () => {
+    clearActiveInputs();
+  };
+
+  const onVisibilityChange = () => {
+    if (document.hidden) clearActiveInputs();
   };
 
   const onContextMenu = (e: MouseEvent) => {
@@ -1285,8 +1475,13 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     renderer.setSize(w, h);
   };
 
+  let orientationTimer: number | null = null;
   const onOrientationChange = () => {
-    window.setTimeout(onResize, 120);
+    if (orientationTimer !== null) window.clearTimeout(orientationTimer);
+    orientationTimer = window.setTimeout(() => {
+      orientationTimer = null;
+      if (!disposed) onResize();
+    }, 120);
   };
 
   window.addEventListener('keydown', onKeyDown);
@@ -1294,6 +1489,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   window.addEventListener('mousedown', onMouseDown);
   window.addEventListener('mouseup', onMouseUp);
   window.addEventListener('mousemove', onMouseMove);
+  window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('contextmenu', onContextMenu);
   document.addEventListener('pointerlockchange', onPointerLockChange);
   window.addEventListener('resize', onResize);
@@ -1458,7 +1655,9 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     });
   };
 
+  let frameIndex = 0;
   const loop = startPacedRenderLoop(renderer, isSoftwareGl, () => {
+    frameIndex++;
     const dt = Math.min(clock.getDelta(), 0.08);
     elapsedTime += dt;
     if (bannerTimer > 0) bannerTimer = Math.max(0, bannerTimer - dt);
@@ -1569,6 +1768,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     const getWalkableFloorY = (wx: number, wz: number, curY: number, maxStepUp = 0.86): number => {
       let h = Math.max(terrain.getGroundHeight(wx, wz), terrain.waterLevelY - 0.55);
       if (world) {
+        const roadFloor = world.sampleRoadFloor(wx, wz, curY, Math.max(maxStepUp, 1.45));
+        if (roadFloor > h) h = roadFloor;
         for (let i = 0; i < world.walkableSurfaces.length; i++) {
           const s = world.walkableSurfaces[i];
           if (wx >= s.minX && wx <= s.maxX && wz >= s.minZ && wz <= s.maxZ && curY + maxStepUp >= s.topY) {
@@ -1624,10 +1825,13 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
         }
 
         playerVel.y -= GRAVITY * dt;
-        playerPos.addScaledVector(playerVel, dt);
+        playerPos.y += playerVel.y * dt;
 
         if (world) {
-          resolveColliders(playerPos, 0.45, world.colliders);
+          moveWithSolidCollision(playerPos, playerVel.x * dt, playerVel.z * dt, 0.45, world.colliders);
+        } else {
+          playerPos.x += playerVel.x * dt;
+          playerPos.z += playerVel.z * dt;
         }
 
         const newGroundY = getWalkableFloorY(playerPos.x, playerPos.z, playerPos.y);
@@ -1688,7 +1892,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
       }
     }
 
-    const camGround = terrain.getGroundHeight(_camPos.x, _camPos.z) + 0.45;
+    const camRoadFloor = world ? world.sampleRoadFloor(_camPos.x, _camPos.z, _camPos.y, 2.5) : -9999;
+    const camGround = Math.max(terrain.getGroundHeight(_camPos.x, _camPos.z), camRoadFloor) + 0.45;
     if (_camPos.y < camGround) _camPos.y = camGround;
     camera.position.copy(_camPos);
     camera.lookAt(
@@ -1705,7 +1910,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     const worldAimDist = raycastWorld(camera.position, _camDir, Math.min(120, maxWeaponRange));
 
     if (isAlive && !isSkydiving) {
-      if (!opts.mobileControlsEnabled) {
+      if (!mobileControlsActive) {
         // Desktop: crosshair turns red ONLY when aimed directly on an enemy's body or head!
         let bestHitDist = worldAimDist;
         for (const b of bots) {
@@ -1769,8 +1974,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     );
 
     // Fire AFTER camera & aligned weapon muzzle are updated on this exact frame!
-    if (isAlive && !isSkydiving) {
-      const wantsFire = opts.mobileControlsEnabled
+    if (isAlive && !isSkydiving && !inputPaused) {
+      const wantsFire = mobileControlsActive
         ? mobileFiring
         : mobileFiring || mouseDownLeft;
       if (wantsFire) {
@@ -1793,8 +1998,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
           let dropZ = targetZoneCenter.y;
           const maxR = Math.min(95, zoneRadius * 0.56);
           for (let attempt = 0; attempt < 20; attempt++) {
-            const ang = Math.random() * Math.PI * 2;
-            const rad = 14 + Math.random() * Math.max(16, maxR);
+            const ang = matchRng() * Math.PI * 2;
+            const rad = 14 + matchRng() * Math.max(16, maxR);
             const tx = Math.max(-132, Math.min(132, targetZoneCenter.x + Math.cos(ang) * rad));
             const tz = Math.max(-132, Math.min(132, targetZoneCenter.y + Math.sin(ang) * rad));
             const h = terrain.getGroundHeight(tx, tz);
@@ -1980,9 +2185,10 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
                   } else {
                     const victim = bots[b.targetBotId];
                     if (victim && victim.alive) {
-                      // Prevent rival bots from randomly killing bots right in front of the player while fighting/testing
+                      // In Online Duo/Squad, keep bots server-authoritative so teammate counts never desync;
+                      // in Solo, avoid rival bots killing targets right in front of the player
                       const nearPlayer = victim.pos.distanceTo(playerPos) < 48;
-                      if (nearPlayer) {
+                      if (isOnlineSquad || nearPlayer) {
                         victim.hp = Math.max(30, victim.hp - Math.round(dmg * 0.35));
                       } else {
                         victim.hp = Math.max(0, victim.hp - dmg);
@@ -2009,21 +2215,26 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
       }
 
       const bSpeed = 4.6;
-      b.pos.x += mx * bSpeed * dt;
-      b.pos.z += mz * bSpeed * dt;
-      if (world) resolveColliders(b.pos, 0.45, world.colliders);
+      if (world) {
+        moveWithSolidCollision(b.pos, mx * bSpeed * dt, mz * bSpeed * dt, 0.45, world.colliders);
+      } else {
+        b.pos.x += mx * bSpeed * dt;
+        b.pos.z += mz * bSpeed * dt;
+      }
       b.pos.y = getWalkableFloorY(b.pos.x, b.pos.z, b.pos.y, 1.45);
 
       b.rig.root.position.copy(b.pos);
       b.rig.root.rotation.y = b.yaw;
       b.label.position.set(b.pos.x, b.pos.y + 1.95, b.pos.z);
       const distToPlayer = b.pos.distanceTo(playerPos);
-      const botLodDist = quality === 0 ? 78 : quality === 1 ? 115 : 155;
-      b.label.visible = distToPlayer < 52;
-      b.rig.setLodActive(distToPlayer < botLodDist);
+      const botLodDist = isUltraLite ? 54 : quality === 0 ? 72 : quality === 1 ? 115 : 155;
+      b.label.visible = distToPlayer < (isUltraLite ? 38 : 52);
+      const isHalfRateBot = distToPlayer >= 28 && quality === 0;
+      const shouldUpdateBotRig = !isHalfRateBot || ((frameIndex + b.id) & 1) === 0;
+      b.rig.setLodActive(distToPlayer < botLodDist && shouldUpdateBotRig);
       const botInWater = b.pos.y <= terrain.waterLevelY + 0.2;
       b.rig.update(
-        dt,
+        isHalfRateBot ? dt * 2 : dt,
         Math.hypot(mx, mz) * bSpeed,
         true,
         false,
@@ -2106,7 +2317,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     renderer.render(scene, camera);
 
     hudAccum += dt;
-    if (hudAccum >= 0.066) {
+    const hudInterval = isUltraLite ? 0.1 : 0.066;
+    if (hudAccum >= hudInterval) {
       hudAccum = 0;
       pushHudSnapshot();
     }
@@ -2126,11 +2338,36 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     activateSkill,
     pickupNearbyLoot,
     setMobileMove: (x, y) => {
+      if (inputPaused) {
+        mobileMoveX = 0;
+        mobileMoveY = 0;
+        return;
+      }
       mobileMoveX = x;
       mobileMoveY = y;
     },
     setMobileFiring: (f) => {
-      mobileFiring = f;
+      mobileFiring = inputPaused ? false : f;
+    },
+    setMobileControlsEnabled: (enabled) => {
+      mobileControlsActive = enabled;
+      if (enabled && document.pointerLockElement === renderer.domElement) {
+        document.exitPointerLock?.();
+      }
+      mouseDownLeft = false;
+      fallbackDragging = false;
+      mobileFiring = false;
+      mobileMoveX = 0;
+      mobileMoveY = 0;
+    },
+    setInputPaused: (paused) => {
+      inputPaused = paused;
+      if (paused) {
+        clearActiveInputs();
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        }
+      }
     },
     toggleMobileSprint: () => {
       mobileSprinting = !mobileSprinting;
@@ -2138,7 +2375,7 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     applyLookDelta,
     sendQuickPing,
     requestPointerLock: () => {
-      if (!matchEnded) renderer.domElement.requestPointerLock?.();
+      if (!matchEnded && !inputPaused) renderer.domElement.requestPointerLock?.();
     },
     exitPointerLock: () => {
       if (document.pointerLockElement === renderer.domElement) {
@@ -2147,6 +2384,10 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
     },
     dispose: () => {
       disposed = true;
+      if (orientationTimer !== null) {
+        window.clearTimeout(orientationTimer);
+        orientationTimer = null;
+      }
       loop.stop();
       audioManager.stopWalking();
       for (const unsub of netUnsubs) unsub();
@@ -2155,6 +2396,8 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
       window.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('mouseup', onMouseUp);
       window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('resize', onResize);
@@ -2172,12 +2415,27 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
       remoteTeammates.clear();
       pingBeaconMesh.geometry.dispose();
       pingBeaconMat.dispose();
+      zoneWall.geometry.dispose();
+      (zoneWall.material as THREE.Material).dispose();
+      for (const tr of tracers) {
+        scene.remove(tr.line);
+        tr.line.geometry.dispose();
+        (tr.line.material as THREE.Material).dispose();
+      }
+      tracers.length = 0;
+      for (const imp of impacts) {
+        scene.remove(imp.mesh);
+        (imp.mesh.material as THREE.Material).dispose();
+      }
+      impacts.length = 0;
       for (const b of bots) {
         b.rig.dispose();
+        (b.label.material as THREE.SpriteMaterial).map?.dispose();
+        (b.label.material as THREE.SpriteMaterial).dispose();
       }
       impactGeo.dispose();
       world?.dispose();
-      envTex.dispose();
+      envTex?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

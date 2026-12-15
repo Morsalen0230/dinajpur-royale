@@ -33,6 +33,7 @@ export interface CharacterRigHandle {
 
 function buildProceduralWeaponMesh(weaponId: WeaponId): THREE.Group {
   const g = new THREE.Group();
+  g.userData.isProceduralWeapon = true;
   const spec = WEAPONS[weaponId];
 
   const metalMat = new THREE.MeshStandardMaterial({
@@ -90,10 +91,73 @@ function buildProceduralWeaponMesh(weaponId: WeaponId): THREE.Group {
   return g;
 }
 
+function disposeWeaponVisualIfProcedural(meshGroup: THREE.Group | null): void {
+  if (!meshGroup || !meshGroup.userData.isProceduralWeapon) return;
+  const disposedMats = new Set<THREE.Material>();
+  meshGroup.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry?.dispose();
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    for (const mat of mats) {
+      if (mat && !disposedMats.has(mat)) {
+        disposedMats.add(mat);
+        mat.dispose();
+      }
+    }
+  });
+}
+
 function getWeaponVisual(weaponId: WeaponId): THREE.Group {
   const glb = assetLibrary.cloneWeaponGlb(weaponId);
   if (glb) return glb;
   return buildProceduralWeaponMesh(weaponId);
+}
+
+// Shared immutable BufferGeometries across all procedural character rigs (zero per-bot GPU buffer duplication/leaks!)
+let sharedRigGeos: {
+  chest: THREE.BoxGeometry;
+  armorVest: THREE.BoxGeometry;
+  belt: THREE.BoxGeometry;
+  backpack: THREE.BoxGeometry;
+  backpackTrim: THREE.BoxGeometry;
+  head: THREE.SphereGeometry;
+  helmet: THREE.SphereGeometry;
+  capBrim: THREE.BoxGeometry;
+  visor: THREE.BoxGeometry;
+  pad: THREE.BoxGeometry;
+  arm: THREE.CapsuleGeometry;
+  leg: THREE.CapsuleGeometry;
+  boot: THREE.BoxGeometry;
+  muzzleFlash: THREE.OctahedronGeometry;
+  canopy: THREE.SphereGeometry;
+  cord: THREE.CylinderGeometry;
+  skillAura: THREE.SphereGeometry;
+} | null = null;
+
+function getSharedRigGeos() {
+  if (!sharedRigGeos) {
+    sharedRigGeos = {
+      chest: new THREE.BoxGeometry(0.46, 0.54, 0.26),
+      armorVest: new THREE.BoxGeometry(0.5, 0.38, 0.3),
+      belt: new THREE.BoxGeometry(0.48, 0.08, 0.29),
+      backpack: new THREE.BoxGeometry(0.32, 0.38, 0.18),
+      backpackTrim: new THREE.BoxGeometry(0.28, 0.06, 0.19),
+      head: new THREE.SphereGeometry(0.155, 12, 10),
+      helmet: new THREE.SphereGeometry(0.168, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      capBrim: new THREE.BoxGeometry(0.22, 0.03, 0.14),
+      visor: new THREE.BoxGeometry(0.21, 0.055, 0.06),
+      pad: new THREE.BoxGeometry(0.16, 0.13, 0.18),
+      arm: new THREE.CapsuleGeometry(0.068, 0.4, 4, 8),
+      leg: new THREE.CapsuleGeometry(0.082, 0.56, 4, 8),
+      boot: new THREE.BoxGeometry(0.14, 0.14, 0.24),
+      muzzleFlash: new THREE.OctahedronGeometry(0.11, 0),
+      canopy: new THREE.SphereGeometry(1.75, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
+      cord: new THREE.CylinderGeometry(0.01, 0.01, 1.5, 4),
+      skillAura: new THREE.SphereGeometry(1.25, 12, 10),
+    };
+  }
+  return sharedRigGeos;
 }
 
 function getMuzzleOffsetZ(weaponId: WeaponId): number {
@@ -114,6 +178,7 @@ export function createCharacterRig(
   forLobby = false,
   initialCastShadows = !forLobby
 ): CharacterRigHandle {
+  const geos = getSharedRigGeos();
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
@@ -132,25 +197,25 @@ export function createCharacterRig(
   torsoGroup.position.set(0, 0.96, 0);
   bodyPivot.add(torsoGroup);
 
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.26), suitMat);
+  const chest = new THREE.Mesh(geos.chest, suitMat);
   chest.position.set(0, 0.24, 0);
   chest.castShadow = initialCastShadows;
   torsoGroup.add(chest);
 
-  const armorVest = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.38, 0.3), vestMat);
+  const armorVest = new THREE.Mesh(geos.armorVest, vestMat);
   armorVest.position.set(0, 0.27, 0);
   armorVest.castShadow = initialCastShadows;
   torsoGroup.add(armorVest);
 
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.29), accentMat);
+  const belt = new THREE.Mesh(geos.belt, accentMat);
   belt.position.set(0, 0.02, 0);
   torsoGroup.add(belt);
 
-  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.18), suitMat);
+  const backpack = new THREE.Mesh(geos.backpack, suitMat);
   backpack.position.set(0, 0.26, 0.21);
   torsoGroup.add(backpack);
 
-  const backpackTrim = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 0.19), accentMat);
+  const backpackTrim = new THREE.Mesh(geos.backpackTrim, accentMat);
   backpackTrim.position.set(0, 0.36, 0.21);
   torsoGroup.add(backpackTrim);
 
@@ -163,23 +228,20 @@ export function createCharacterRig(
   headGroup.position.set(0, 0.64, 0);
   torsoGroup.add(headGroup);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 14), skinMat);
+  const head = new THREE.Mesh(geos.head, skinMat);
   head.position.set(0, 0.08, 0);
   head.castShadow = initialCastShadows;
   headGroup.add(head);
 
-  const helmet = new THREE.Mesh(
-    new THREE.SphereGeometry(0.168, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    hairMat
-  );
+  const helmet = new THREE.Mesh(geos.helmet, hairMat);
   helmet.position.set(0, 0.1, 0.01);
   headGroup.add(helmet);
 
-  const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.14), accentMat);
+  const capBrim = new THREE.Mesh(geos.capBrim, accentMat);
   capBrim.position.set(0, 0.14, -0.13);
   headGroup.add(capBrim);
 
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.055, 0.06), bootMat);
+  const visor = new THREE.Mesh(geos.visor, bootMat);
   visor.position.set(0, 0.09, -0.14);
   headGroup.add(visor);
 
@@ -187,11 +249,11 @@ export function createCharacterRig(
   leftArmPivot.position.set(-0.31, 0.44, 0);
   torsoGroup.add(leftArmPivot);
 
-  const leftPad = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.18), vestMat);
+  const leftPad = new THREE.Mesh(geos.pad, vestMat);
   leftPad.position.set(-0.02, 0.02, 0);
   leftArmPivot.add(leftPad);
 
-  const leftArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.4, 6, 10), suitMat);
+  const leftArm = new THREE.Mesh(geos.arm, suitMat);
   leftArm.position.set(-0.02, -0.24, 0);
   leftArmPivot.add(leftArm);
 
@@ -199,11 +261,11 @@ export function createCharacterRig(
   rightArmPivot.position.set(0.31, 0.44, 0);
   torsoGroup.add(rightArmPivot);
 
-  const rightPad = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.13, 0.18), vestMat);
+  const rightPad = new THREE.Mesh(geos.pad, vestMat);
   rightPad.position.set(0.02, 0.02, 0);
   rightArmPivot.add(rightPad);
 
-  const rightArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.4, 6, 10), suitMat);
+  const rightArm = new THREE.Mesh(geos.arm, suitMat);
   rightArm.position.set(0.02, -0.24, 0);
   rightArmPivot.add(rightArm);
 
@@ -214,22 +276,22 @@ export function createCharacterRig(
   const leftLegPivot = new THREE.Group();
   leftLegPivot.position.set(-0.13, 0.94, 0);
   bodyPivot.add(leftLegPivot);
-  const leftLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.56, 6, 10), suitMat);
+  const leftLeg = new THREE.Mesh(geos.leg, suitMat);
   leftLeg.position.set(0, -0.42, 0);
   leftLeg.castShadow = initialCastShadows;
   leftLegPivot.add(leftLeg);
-  const leftBoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.24), bootMat);
+  const leftBoot = new THREE.Mesh(geos.boot, bootMat);
   leftBoot.position.set(0, -0.85, -0.04);
   leftLegPivot.add(leftBoot);
 
   const rightLegPivot = new THREE.Group();
   rightLegPivot.position.set(0.13, 0.94, 0);
   bodyPivot.add(rightLegPivot);
-  const rightLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.56, 6, 10), suitMat);
+  const rightLeg = new THREE.Mesh(geos.leg, suitMat);
   rightLeg.position.set(0, -0.42, 0);
   rightLeg.castShadow = initialCastShadows;
   rightLegPivot.add(rightLeg);
-  const rightBoot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.24), bootMat);
+  const rightBoot = new THREE.Mesh(geos.boot, bootMat);
   rightBoot.position.set(0, -0.85, -0.04);
   rightLegPivot.add(rightBoot);
 
@@ -246,10 +308,8 @@ export function createCharacterRig(
   muzzlePoint.position.set(0, 0.04, -0.54);
   handWeaponHolder.add(muzzlePoint);
 
-  const muzzleFlash = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.11, 0),
-    new THREE.MeshBasicMaterial({ color: 0xffd84a })
-  );
+  const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xffd84a });
+  const muzzleFlash = new THREE.Mesh(geos.muzzleFlash, muzzleFlashMat);
   muzzleFlash.visible = false;
   muzzlePoint.add(muzzleFlash);
 
@@ -267,17 +327,14 @@ export function createCharacterRig(
     metalness: 0.05,
     side: THREE.DoubleSide,
   });
-  const canopy = new THREE.Mesh(
-    new THREE.SphereGeometry(1.75, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45),
-    canopyMat
-  );
+  const canopy = new THREE.Mesh(geos.canopy, canopyMat);
   canopy.scale.set(1.2, 0.65, 0.85);
   canopy.position.set(0, 0.45, 0);
   parachute.add(canopy);
 
   const cordMat = new THREE.MeshBasicMaterial({ color: 0xe5e7eb });
   for (const sx of [-1.2, -0.5, 0.5, 1.2]) {
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.5, 4), cordMat);
+    const cord = new THREE.Mesh(geos.cord, cordMat);
     cord.position.set(sx * 0.55, -0.25, 0);
     cord.rotation.z = sx * 0.36;
     parachute.add(cord);
@@ -290,7 +347,7 @@ export function createCharacterRig(
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const skillAura = new THREE.Mesh(new THREE.SphereGeometry(1.25, 18, 14), skillAuraMat);
+  const skillAura = new THREE.Mesh(geos.skillAura, skillAuraMat);
   skillAura.position.set(0, 0.95, 0);
   skillAura.visible = false;
   root.add(skillAura);
@@ -366,6 +423,7 @@ export function createCharacterRig(
     let target: AnimStateKey = desired;
     if (!fbxActions.has(target)) {
       if (target === 'strafe' && fbxActions.has('run_armed')) target = 'run_armed';
+      else if (target === 'swim' && fbxActions.has('run_armed')) target = 'run_armed';
       else if (target === 'sprint_unarmed' && fbxActions.has('walk_unarmed')) target = 'walk_unarmed';
       else if (target === 'idle_unarmed' && fbxActions.has('idle_armed')) target = 'idle_armed';
       else if (target === 'crouch_armed' && fbxActions.has('idle_armed')) target = 'idle_armed';
@@ -394,20 +452,38 @@ export function createCharacterRig(
     currentFbxAnim = target;
   }
 
+  function clearFallbackWeapons(): void {
+    if (handWeaponMesh) {
+      handWeaponHolder.remove(handWeaponMesh);
+      disposeWeaponVisualIfProcedural(handWeaponMesh);
+      handWeaponMesh = null;
+    }
+    if (backWeaponMesh) {
+      backWeaponHolder.remove(backWeaponMesh);
+      disposeWeaponVisualIfProcedural(backWeaponMesh);
+      backWeaponMesh = null;
+    }
+  }
+
   function rebuildWeaponVisuals(): void {
-    if (handWeaponMesh) handWeaponHolder.remove(handWeaponMesh);
-    if (backWeaponMesh) backWeaponHolder.remove(backWeaponMesh);
-    if (fbxWeaponMesh) fbxWeaponHolder.remove(fbxWeaponMesh);
+    clearFallbackWeapons();
+    if (fbxWeaponMesh) {
+      fbxWeaponHolder.remove(fbxWeaponMesh);
+      disposeWeaponVisualIfProcedural(fbxWeaponMesh);
+      fbxWeaponMesh = null;
+    }
 
-    handWeaponMesh = getWeaponVisual(currentWeaponId);
-    backWeaponMesh = getWeaponVisual(currentWeaponId);
+    // Once the FBX rig is active, skip building hidden duplicate hand/back fallback weapon meshes (saves 66% weapon nodes per bot!)
+    if (!fbxHero) {
+      handWeaponMesh = getWeaponVisual(currentWeaponId);
+      backWeaponMesh = getWeaponVisual(currentWeaponId);
+      handWeaponMesh.visible = isGunEquipped;
+      backWeaponMesh.visible = !isGunEquipped;
+      handWeaponHolder.add(handWeaponMesh);
+      backWeaponHolder.add(backWeaponMesh);
+    }
+
     fbxWeaponMesh = getWeaponVisual(currentWeaponId);
-
-    handWeaponMesh.visible = isGunEquipped;
-    backWeaponMesh.visible = !isGunEquipped;
-
-    handWeaponHolder.add(handWeaponMesh);
-    backWeaponHolder.add(backWeaponMesh);
     fbxWeaponHolder.add(fbxWeaponMesh);
 
     muzzlePoint.position.set(0, 0.04, getMuzzleOffsetZ(currentWeaponId));
@@ -421,6 +497,7 @@ export function createCharacterRig(
     fbxHero = cloned;
     root.add(fbxHero.root);
     bodyPivot.visible = false;
+    clearFallbackWeapons();
     fbxWeaponHolder.visible = true;
 
     // Move muzzlePoint onto the bone-tracked FBX weapon holder
@@ -437,8 +514,8 @@ export function createCharacterRig(
   }
 
   function setCharacter(charId: CharacterId): void {
-    currentCharId = charId;
-    const spec = CHARACTERS[charId];
+    const spec = CHARACTERS[charId] ?? CHARACTERS.rocky;
+    currentCharId = spec.id;
     suitMat.color.set(spec.outfitTint);
     vestMat.color.set(spec.primaryColor);
     accentMat.color.set(spec.accentColor);
@@ -446,11 +523,11 @@ export function createCharacterRig(
     hairMat.color.set(spec.hairColor);
     canopyMat.color.set(spec.primaryColor);
     skillAuraMat.color.set(spec.accentColor);
-    fbxHero?.applyTint(charId);
+    fbxHero?.applyTint(spec.id);
   }
 
   function setWeapon(weaponId: WeaponId, equipped: boolean): void {
-    const weaponChanged = weaponId !== currentWeaponId || !handWeaponMesh;
+    const weaponChanged = weaponId !== currentWeaponId || (!fbxWeaponMesh && !handWeaponMesh);
     currentWeaponId = weaponId;
     isGunEquipped = equipped;
 
@@ -825,6 +902,12 @@ export function createCharacterRig(
     dispose: () => {
       isDisposed = true;
       unsubAssets();
+      clearFallbackWeapons();
+      if (fbxWeaponMesh) {
+        fbxWeaponHolder.remove(fbxWeaponMesh);
+        disposeWeaponVisualIfProcedural(fbxWeaponMesh);
+        fbxWeaponMesh = null;
+      }
       if (fbxHero) {
         fbxHero.dispose();
         fbxHero = null;
@@ -835,6 +918,7 @@ export function createCharacterRig(
       skinMat.dispose();
       hairMat.dispose();
       bootMat.dispose();
+      muzzleFlashMat.dispose();
       canopyMat.dispose();
       cordMat.dispose();
       skillAuraMat.dispose();

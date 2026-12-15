@@ -10,14 +10,82 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Bengal Battlegrounds — Dinajpur Royale 3D</title>
-    <meta name="description" content="Dinajpur Royale — 3D Third-Person Battle Royale set across Dinajpur, Bangladesh with playable heroes, active skills, shrinking Blue Safe Zone, AI bots, and PC/Mobile controls." />
-    <meta property="og:title" content="Bengal Battlegrounds — Dinajpur Royale 3D" />
-    <meta property="og:description" content="3D Third-Person Battle Royale across Dinajpur, Bangladesh — Kantajew Temple, Rajbari, Ramsagar Dighi, HSTU, Barapukuria & more." />
+    <meta name="apple-mobile-web-app-title" content="Bengal Battle" />
+    <meta name="application-name" content="Bengal Battle" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+
+    <title>Bengal Battle (বেঙ্গল ব্যাটেল) – 3D Battle Royale Game</title>
+    <meta
+      name="description"
+      content="Play Bengal Battle (বেঙ্গল ব্যাটেল) — free 3D Battle Royale game set in Dinajpur, Bangladesh. Play Solo, Duo & Squad online on mobile or PC."
+    />
+    <meta
+      name="keywords"
+      content="Bengal Battle, বেঙ্গল ব্যাটেল, Bengal Battle 3D, Bengal Battle Game, Dinajpur Royale, Bangladeshi Battle Royale, free online 3D shooter, mobile battle royale Bangladesh"
+    />
+
+    <!-- OpenGraph Social Share Card -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Bengal Battle" />
+    <meta property="og:locale" content="bn_BD" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="Bengal Battle (বেঙ্গল ব্যাটেল) – 3D Battle Royale Game" />
+    <meta
+      property="og:description"
+      content="Play Bengal Battle (বেঙ্গল ব্যাটেল) — free 3D Battle Royale set in Dinajpur, Bangladesh with Solo, Duo & Squad multiplayer on mobile and PC."
+    />
+    <meta property="og:image" content="/og-cover.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Bengal Battle (বেঙ্গল ব্যাটেল) 3D Battle Royale Game" />
+
+    <!-- Twitter / X Social Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Bengal Battle (বেঙ্গল ব্যাটেল) – 3D Battle Royale Game" />
+    <meta
+      name="twitter:description"
+      content="Play Bengal Battle (বেঙ্গল ব্যাটেল) — free 3D Battle Royale in Dinajpur, Bangladesh. Solo, Duo & Squad online for 1GB-3GB mobile & PC."
+    />
+    <meta name="twitter:image" content="/og-cover.png" />
+
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+
+    <!-- Schema.org Structured Data (VideoGame + WebApplication) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": ["VideoGame", "WebApplication"],
+        "name": "Bengal Battle",
+        "alternateName": ["বেঙ্গল ব্যাটেল", "Bengal Battle 3D", "Bengal Battle Game", "Dinajpur Royale"],
+        "applicationCategory": "GameApplication",
+        "genre": ["Battle Royale", "Third-Person Shooter", "Action"],
+        "operatingSystem": "All",
+        "inLanguage": ["bn", "en"],
+        "playMode": ["SinglePlayer", "MultiPlayer", "CoOp"],
+        "description": "Play Bengal Battle (বেঙ্গল ব্যাটেল) — free 3D Battle Royale game set across Dinajpur, Bangladesh featuring Solo, Duo and Squad multiplayer, playable heroes, and low-RAM mobile optimization.",
+        "image": "/og-cover.png",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "availability": "https://schema.org/InStock"
+        }
+      }
+    </script>
   </head>
   <body class="bg-[#0b101d] text-white overflow-hidden select-none">
     <div id="root"></div>
+    <noscript>
+      <main style="padding: 24px; max-width: 720px; margin: 0 auto; font-family: sans-serif; color: #f8fafc;">
+        <h1>Bengal Battle (বেঙ্গল ব্যাটেল) — 3D Battle Royale Game</h1>
+        <p>
+          বেঙ্গল ব্যাটেল (Bengal Battle) একটি ফ্রি 3D ব্যাটল রয়্যাল গেম, যা বাংলাদেশের দিনাজপুরের কান্তজিউ মন্দির,
+          রাজবাড়ী, রামসাগর দীঘি ও হাবিপ্রবি ম্যাপে তৈরি। সোলো, ডুও ও স্কোয়াড মোডে মোবাইল এবং পিসিতে অনলাইনে খেলতে
+          ব্রাউজারে JavaScript চালু করুন।
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

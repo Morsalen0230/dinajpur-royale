@@ -200,8 +200,10 @@ export function getDefaultDesktop(): DesktopSettings {
 const STORAGE_KEY = 'bengal_battlegrounds_hud_settings_v1';
 const VALID_CROSSHAIR_COLORS: CrosshairColorId[] = ['#ffffff', '#22ff66', '#38e8ff', '#ffe042'];
 
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
+function clampFinite(raw: unknown, lo: number, hi: number, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(lo, Math.min(hi, n));
 }
 
 function loadSettings(): HudSettingsState {
@@ -220,21 +222,22 @@ function loadSettings(): HudSettingsState {
       for (const id of HUD_ELEMENT_IDS) {
         const saved = parsed.layout[id];
         if (saved && typeof saved === 'object') {
+          const def = mergedLayout[id];
           mergedLayout[id] = {
             id,
-            x: clamp(Number(saved.x ?? mergedLayout[id].x), 3, 97),
-            y: clamp(Number(saved.y ?? mergedLayout[id].y), 3, 97),
-            scale: clamp(Number(saved.scale ?? mergedLayout[id].scale), 0.5, 1.8),
-            opacity: clamp(Number(saved.opacity ?? mergedLayout[id].opacity), 0.25, 1.0),
-            visible: typeof saved.visible === 'boolean' ? saved.visible : mergedLayout[id].visible,
+            x: clampFinite(saved.x, 3, 97, def.x),
+            y: clampFinite(saved.y, 3, 97, def.y),
+            scale: clampFinite(saved.scale, 0.5, 1.8, def.scale),
+            opacity: clampFinite(saved.opacity, 0.25, 1.0, def.opacity),
+            visible: typeof saved.visible === 'boolean' ? saved.visible : def.visible,
           };
         }
       }
     }
     const mergedSens: SensitivitySettings = {
-      general: clamp(Number(parsed.sensitivity?.general ?? 1.0), 0.3, 2.0),
-      scope: clamp(Number(parsed.sensitivity?.scope ?? 0.65), 0.2, 1.5),
-      dragFire: clamp(Number(parsed.sensitivity?.dragFire ?? 0.95), 0.3, 1.8),
+      general: clampFinite(parsed.sensitivity?.general, 0.3, 2.0, 1.0),
+      scope: clampFinite(parsed.sensitivity?.scope, 0.2, 1.5, 0.65),
+      dragFire: clampFinite(parsed.sensitivity?.dragFire, 0.3, 1.8, 0.95),
       aimAssist:
         typeof parsed.sensitivity?.aimAssist === 'boolean'
           ? parsed.sensitivity.aimAssist
@@ -242,10 +245,10 @@ function loadSettings(): HudSettingsState {
     };
     const rawCol = parsed.desktop?.crosshairColor;
     const mergedDesktop: DesktopSettings = {
-      mouseSens: clamp(Number(parsed.desktop?.mouseSens ?? 1.0), 0.3, 2.0),
-      mouseScopeSens: clamp(Number(parsed.desktop?.mouseScopeSens ?? 0.6), 0.2, 1.5),
+      mouseSens: clampFinite(parsed.desktop?.mouseSens, 0.3, 2.0, 1.0),
+      mouseScopeSens: clampFinite(parsed.desktop?.mouseScopeSens, 0.2, 1.5, 0.6),
       invertY: Boolean(parsed.desktop?.invertY ?? false),
-      fov: clamp(Number(parsed.desktop?.fov ?? 70), 60, 90),
+      fov: clampFinite(parsed.desktop?.fov, 60, 90, 70),
       crosshairColor:
         rawCol && VALID_CROSSHAIR_COLORS.includes(rawCol) ? rawCol : '#ffffff',
       showHints:

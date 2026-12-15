@@ -1,5 +1,7 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -7,7 +9,10 @@ import { WebSocketServer, WebSocket } from 'ws';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD =
+  process.env.NODE_ENV === 'production' ||
+  Boolean(process.env.K_SERVICE) ||
+  Boolean(process.env.RENDER);
 
 type TeamMode = 'duo' | 'squad';
 
@@ -35,6 +40,7 @@ interface ServerPlayer {
   crouch: boolean;
   skydiving: boolean;
   inWater: boolean;
+  in_match: boolean;
   ws: WebSocket;
 }
 
@@ -81,6 +87,21 @@ function generateRoomCode(): string {
   return `DINA-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
+const ALLOWED_CHAR_IDS = new Set(['rocky', 'tanha', 'kabir', 'arif']);
+const ALLOWED_WEAPON_IDS = new Set(['ar47', 'ump', 'm1887', 'awm']);
+const ALLOWED_POI_IDS = new Set([
+  'kantajew',
+  'rajbari',
+  'ramsagar',
+  'hstu',
+  'barapukuria',
+  'swapnapuri',
+  'boromath',
+  'punarbhaba',
+  'litchibagan',
+]);
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
 function sanitizeName(raw: unknown): string {
   const clean = String(raw ?? '')
     .replace(/[<>&"'`]/g, '')
@@ -91,6 +112,32 @@ function sanitizeName(raw: unknown): string {
 
 function sanitizeMode(raw: unknown): TeamMode {
   return raw === 'duo' ? 'duo' : 'squad';
+}
+
+function sanitizeCharId(raw: unknown, fallback = 'rocky'): string {
+  const val = String(raw ?? '').trim();
+  return ALLOWED_CHAR_IDS.has(val) ? val : fallback;
+}
+
+function sanitizeWeaponId(raw: unknown, fallback = 'ar47'): string {
+  const val = String(raw ?? '').trim();
+  return ALLOWED_WEAPON_IDS.has(val) ? val : fallback;
+}
+
+function sanitizePoiId(raw: unknown, fallback = 'kantajew'): string {
+  const val = String(raw ?? '').trim();
+  return ALLOWED_POI_IDS.has(val) ? val : fallback;
+}
+
+function sanitizeColor(raw: unknown, fallback = '#ffd24c'): string {
+  const val = String(raw ?? '').trim();
+  return HEX_COLOR_RE.test(val) ? val : fallback;
+}
+
+function clampFinite(raw: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
 }
 
 function serializePlayer(p: ServerPlayer) {
@@ -210,8 +257,8 @@ function addPlayerToRoom(
     id,
     slot,
     name,
-    char_id: charId || 'rocky',
-    drop_poi: dropPoi || room.dropPoi || 'kantajew',
+    char_id: sanitizeCharId(charId, 'rocky'),
+    drop_poi: sanitizePoiId(dropPoi, room.dropPoi || 'kantajew'),
     is_host: isHost,
     ready: isHost,
     color: SLOT_COLORS[(slot - 1) % SLOT_COLORS.length],
@@ -230,6 +277,7 @@ function addPlayerToRoom(
     crouch: false,
     skydiving: true,
     inWater: false,
+    in_match: false,
     ws,
   };
 
@@ -262,7 +310,7 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
-  app.get('/api/health', (_req, res) => {
+  const healthHandler = (_req: express.Request, res: express.Response) => {
     let totalPlayers = 0;
     let openRooms = 0;
     for (const r of rooms.values()) {
@@ -275,16 +323,84 @@ async function startServer() {
       openRooms,
       players: totalPlayers,
     });
+  };
+  app.get('/api/health', healthHandler);
+  app.get('/health', healthHandler);
+
+  const resolvePublicOrigin = (req: express.Request): string => {
+    const envUrl = process.env.APP_URL?.trim();
+    if (envUrl) return envUrl.replace(/\/+$/, '');
+    const protoHeader = String(req.headers['x-forwarded-proto'] || req.protocol || 'https');
+    const proto = protoHeader.split(',')[0].trim() || 'https';
+    const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000')
+      .split(',')[0]
+      .trim();
+    return `${proto}://${host}`;
+  };
+
+  app.get('/robots.txt', (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /ws\n\nSitemap: ${origin}/sitemap.xml\n`);
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    const today = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+        `  <url>\n` +
+        `    <loc>${origin}/</loc>\n` +
+        `    <lastmod>${today}</lastmod>\n` +
+        `    <changefreq>weekly</changefreq>\n` +
+        `    <priority>1.0</priority>\n` +
+        `  </url>\n` +
+        `</urlset>\n`
+    );
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+  const aliveSockets = new WeakMap<WebSocket, boolean>();
+
+  const heartbeatInterval = setInterval(() => {
+    for (const client of wss.clients) {
+      if (aliveSockets.get(client) === false) {
+        removeSocketFromCurrentRoom(client);
+        client.terminate();
+        continue;
+      }
+      aliveSockets.set(client, false);
+      try {
+        client.ping();
+      } catch {
+        removeSocketFromCurrentRoom(client);
+        client.terminate();
+      }
+    }
+  }, 30000);
+
+  wss.on('close', () => {
+    clearInterval(heartbeatInterval);
+  });
 
   wss.on('connection', (ws) => {
+    aliveSockets.set(ws, true);
+    ws.on('pong', () => {
+      aliveSockets.set(ws, true);
+    });
+
     ws.on('message', (rawBuf) => {
+      aliveSockets.set(ws, true);
       let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(rawBuf.toString('utf8')) as Record<string, unknown>;
+        const parsed: unknown = JSON.parse(rawBuf.toString('utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+        msg = parsed as Record<string, unknown>;
       } catch {
         return;
       }
@@ -301,7 +417,7 @@ async function startServer() {
         const mode = sanitizeMode(msg.mode);
         const maxPlayers = mode === 'duo' ? 2 : 4;
         const code = generateRoomCode();
-        const dropPoi = String(msg.drop_poi ?? 'kantajew');
+        const dropPoi = sanitizePoiId(msg.drop_poi, 'kantajew');
         const room: GameRoom = {
           code,
           mode,
@@ -323,7 +439,7 @@ async function startServer() {
           ws,
           room,
           sanitizeName(msg.name),
-          String(msg.char_id ?? 'rocky'),
+          sanitizeCharId(msg.char_id, 'rocky'),
           dropPoi
         );
         return;
@@ -331,7 +447,7 @@ async function startServer() {
 
       if (t === 'join_room') {
         removeSocketFromCurrentRoom(ws);
-        const code = String(msg.code ?? '').trim().toUpperCase();
+        const code = String(msg.code ?? '').trim().toUpperCase().slice(0, 16);
         const room = rooms.get(code);
         if (!room) {
           sendJson(ws, { t: 'error', message: `রুম কোড "${code}" পাওয়া যায়নি। কোডটি আবার চেক করুন।` });
@@ -352,8 +468,8 @@ async function startServer() {
           ws,
           room,
           sanitizeName(msg.name),
-          String(msg.char_id ?? 'rocky'),
-          String(msg.drop_poi ?? room.dropPoi)
+          sanitizeCharId(msg.char_id, 'rocky'),
+          sanitizePoiId(msg.drop_poi, room.dropPoi)
         );
         return;
       }
@@ -369,7 +485,7 @@ async function startServer() {
             break;
           }
         }
-        const dropPoi = String(msg.drop_poi ?? 'kantajew');
+        const dropPoi = sanitizePoiId(msg.drop_poi, 'kantajew');
         if (!targetRoom) {
           const code = generateRoomCode();
           targetRoom = {
@@ -394,7 +510,7 @@ async function startServer() {
           ws,
           targetRoom,
           sanitizeName(msg.name),
-          String(msg.char_id ?? 'rocky'),
+          sanitizeCharId(msg.char_id, 'rocky'),
           dropPoi
         );
         return;
@@ -414,9 +530,9 @@ async function startServer() {
 
       if (t === 'update_meta') {
         if (msg.name) player.name = sanitizeName(msg.name);
-        if (msg.char_id) player.char_id = String(msg.char_id);
+        if (msg.char_id) player.char_id = sanitizeCharId(msg.char_id, player.char_id);
         if (msg.drop_poi) {
-          player.drop_poi = String(msg.drop_poi);
+          player.drop_poi = sanitizePoiId(msg.drop_poi, player.drop_poi);
           if (player.is_host) room.dropPoi = player.drop_poi;
         }
         if (typeof msg.ready === 'boolean') {
@@ -455,7 +571,7 @@ async function startServer() {
           sendJson(ws, { t: 'error', message: 'শুধুমাত্র টিম হোস্ট ম্যাচ শুরু করতে পারবেন।' });
           return;
         }
-        if (msg.drop_poi) room.dropPoi = String(msg.drop_poi);
+        if (msg.drop_poi) room.dropPoi = sanitizePoiId(msg.drop_poi, room.dropPoi);
         room.status = 'in_match';
         room.seed = Math.floor(100000 + Math.random() * 899999);
         room.deadBotIds.clear();
@@ -467,6 +583,7 @@ async function startServer() {
           p.armor = 50;
           p.kills = 0;
           p.skydiving = true;
+          p.in_match = true;
           p.drop_poi = room.dropPoi;
         }
 
@@ -480,29 +597,35 @@ async function startServer() {
       }
 
       if (t === 'return_lobby') {
-        room.status = 'lobby';
-        for (const p of room.players.values()) {
-          p.ready = p.is_host;
+        player.in_match = false;
+        player.ready = player.is_host;
+        const anyStillInMatch = Array.from(room.players.values()).some((p) => p.in_match);
+        if (!anyStillInMatch || player.is_host) {
+          room.status = 'lobby';
+          for (const p of room.players.values()) {
+            p.in_match = false;
+            p.ready = p.is_host;
+          }
         }
         broadcastRoom(room, { t: 'room_updated', room: serializeRoom(room) });
         return;
       }
 
       if (t === 'player_state') {
-        player.x = Number(msg.x ?? player.x);
-        player.y = Number(msg.y ?? player.y);
-        player.z = Number(msg.z ?? player.z);
-        player.yaw = Number(msg.yaw ?? player.yaw);
-        player.weaponId = String(msg.weaponId ?? player.weaponId);
+        player.x = clampFinite(msg.x, -400, 400, player.x);
+        player.y = clampFinite(msg.y, -40, 260, player.y);
+        player.z = clampFinite(msg.z, -400, 400, player.z);
+        player.yaw = clampFinite(msg.yaw, -100, 100, player.yaw);
+        player.weaponId = sanitizeWeaponId(msg.weaponId, player.weaponId);
         player.equipped = Boolean(msg.equipped ?? player.equipped);
-        player.speed = Number(msg.speed ?? 0);
+        player.speed = clampFinite(msg.speed, 0, 40, 0);
         player.crouch = Boolean(msg.crouch);
         player.skydiving = Boolean(msg.skydiving);
         player.inWater = Boolean(msg.inWater);
-        player.hp = Math.max(0, Math.min(200, Number(msg.hp ?? player.hp)));
-        player.armor = Math.max(0, Math.min(100, Number(msg.armor ?? player.armor)));
+        player.hp = clampFinite(msg.hp, 0, 200, player.hp);
+        player.armor = clampFinite(msg.armor, 0, 100, player.armor);
         player.alive = Boolean(msg.alive ?? player.alive);
-        player.kills = Math.max(0, Number(msg.kills ?? player.kills));
+        player.kills = Math.floor(clampFinite(msg.kills, 0, 99, player.kills));
 
         broadcastRoom(
           room,
@@ -535,14 +658,14 @@ async function startServer() {
           {
             t: 'peer_fire',
             peer_id: player.id,
-            weaponId: String(msg.weaponId ?? player.weaponId),
-            sx: Number(msg.sx ?? player.x),
-            sy: Number(msg.sy ?? player.y + 1.3),
-            sz: Number(msg.sz ?? player.z),
-            ex: Number(msg.ex ?? player.x),
-            ey: Number(msg.ey ?? player.y + 1.3),
-            ez: Number(msg.ez ?? player.z),
-            color: String(msg.color ?? '#ffd24c'),
+            weaponId: sanitizeWeaponId(msg.weaponId, player.weaponId),
+            sx: clampFinite(msg.sx, -400, 400, player.x),
+            sy: clampFinite(msg.sy, -40, 260, player.y + 1.3),
+            sz: clampFinite(msg.sz, -400, 400, player.z),
+            ex: clampFinite(msg.ex, -500, 500, player.x),
+            ey: clampFinite(msg.ey, -60, 320, player.y + 1.3),
+            ez: clampFinite(msg.ez, -500, 500, player.z),
+            color: sanitizeColor(msg.color, '#ffd24c'),
           },
           player.id
         );
@@ -551,8 +674,10 @@ async function startServer() {
 
       if (t === 'bot_damage') {
         const botId = Number(msg.bot_id);
-        const dmg = Math.max(1, Math.min(200, Number(msg.dmg ?? 0)));
-        if (Number.isNaN(botId) || room.deadBotIds.has(botId)) return;
+        const dmg = clampFinite(msg.dmg, 1, 200, 0);
+        if (!Number.isInteger(botId) || botId < 0 || botId > 64 || dmg <= 0 || room.deadBotIds.has(botId)) {
+          return;
+        }
         const curHp = room.botHp.get(botId) ?? 150;
         const nextHp = Math.max(0, curHp - dmg);
         room.botHp.set(botId, nextHp);
@@ -568,7 +693,7 @@ async function startServer() {
           killed,
           killer_id: player.id,
           killer_name: player.name,
-          weapon_name: String(msg.weapon_name ?? 'AK'),
+          weapon_name: String(msg.weapon_name ?? 'AK').slice(0, 16),
         });
         return;
       }
@@ -579,10 +704,10 @@ async function startServer() {
           peer_id: player.id,
           name: player.name,
           color: player.color,
-          label: String(msg.label ?? 'এখানে আসো!').slice(0, 48),
-          x: Number(msg.x ?? player.x),
-          y: Number(msg.y ?? player.y),
-          z: Number(msg.z ?? player.z),
+          label: String(msg.label ?? 'এখানে আসো!').replace(/[<>&"'`]/g, '').slice(0, 48),
+          x: clampFinite(msg.x, -400, 400, player.x),
+          y: clampFinite(msg.y, -40, 260, player.y),
+          z: clampFinite(msg.z, -400, 400, player.z),
         });
         return;
       }
@@ -598,18 +723,161 @@ async function startServer() {
   });
 
   // Mount Vite dev middleware in development or serve static dist/ in production
+  const distDir = path.resolve(__dirname, 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+  let mountedVite = false;
+
   if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
-      appType: 'spa',
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true, hmr: false },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+      mountedVite = true;
+    } catch (err) {
+      if (!fs.existsSync(distIndex)) {
+        throw err;
+      }
+      console.warn('[Dinajpur Royale] Vite unavailable; falling back to static dist/:', err);
+    }
+  }
+
+  if (!mountedVite) {
+    const COMPRESSIBLE_EXTS = new Set([
+      '.js',
+      '.mjs',
+      '.css',
+      '.html',
+      '.json',
+      '.svg',
+      '.glb',
+      '.fbx',
+      '.bin',
+      '.ttf',
+      '.wasm',
+      '.txt',
+    ]);
+    const MIME_TYPES: Record<string, string> = {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'application/javascript; charset=utf-8',
+      '.mjs': 'application/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.mp3': 'audio/mpeg',
+      '.ttf': 'font/ttf',
+      '.woff2': 'font/woff2',
+      '.glb': 'model/gltf-binary',
+      '.fbx': 'application/octet-stream',
+      '.bin': 'application/octet-stream',
+      '.wasm': 'application/wasm',
+    };
+
+    const distRootWithSep = distDir.endsWith(path.sep) ? distDir : `${distDir}${path.sep}`;
+
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      if (req.path.startsWith('/api/') || req.path === '/ws') {
+        next();
+        return;
+      }
+
+      let relPath = '/';
+      try {
+        relPath = decodeURIComponent(req.path);
+      } catch {
+        res.status(400).end();
+        return;
+      }
+
+      const candidate = relPath === '/' ? distIndex : path.resolve(distDir, `.${relPath}`);
+      if (candidate !== distIndex && !candidate.startsWith(distRootWithSep)) {
+        res.status(403).end();
+        return;
+      }
+
+      fs.stat(candidate, (err, stat) => {
+        if (err || !stat.isFile()) {
+          next();
+          return;
+        }
+
+        const ext = path.extname(candidate).toLowerCase();
+        const isHtml = ext === '.html';
+        const isImmutableAsset = !isHtml && relPath.startsWith('/assets/');
+
+        res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+        res.setHeader(
+          'Cache-Control',
+          isHtml
+            ? 'no-cache, must-revalidate'
+            : isImmutableAsset
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=86400'
+        );
+
+        const acceptEnc = String(req.headers['accept-encoding'] || '');
+        const shouldCompress = COMPRESSIBLE_EXTS.has(ext) && stat.size >= 1024;
+        const useBr = shouldCompress && acceptEnc.includes('br');
+        const useGzip = shouldCompress && !useBr && acceptEnc.includes('gzip');
+
+        if (useBr || useGzip) {
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.setHeader('Content-Encoding', useBr ? 'br' : 'gzip');
+        } else {
+          res.setHeader('Content-Length', String(stat.size));
+        }
+
+        if (req.method === 'HEAD') {
+          res.status(200).end();
+          return;
+        }
+
+        const readStream = fs.createReadStream(candidate);
+        readStream.on('error', () => {
+          if (!res.headersSent) res.status(500).end();
+          else res.destroy();
+        });
+
+        if (useBr) {
+          const brotli = zlib.createBrotliCompress({
+            params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+          });
+          res.on('close', () => {
+            readStream.destroy();
+            brotli.destroy();
+          });
+          readStream.pipe(brotli).pipe(res);
+        } else if (useGzip) {
+          const gzip = zlib.createGzip({ level: 6 });
+          res.on('close', () => {
+            readStream.destroy();
+            gzip.destroy();
+          });
+          readStream.pipe(gzip).pipe(res);
+        } else {
+          res.on('close', () => readStream.destroy());
+          readStream.pipe(res);
+        }
+      });
     });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path === '/ws') {
+        next();
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      res.sendFile(distIndex);
     });
   }
 

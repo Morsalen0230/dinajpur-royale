@@ -150,22 +150,36 @@ class AudioManager {
     }
   }
 
+  private activeFireVoices = 0;
+
   private playBuffer(key: SfxKey, volume: number, pitch: number, offsetSec: number): boolean {
     if (!this.ctx || this.ctx.state !== 'running') return false;
     const buf = this.buffers[key];
     if (!buf) return false;
+    if (key === 'fire' && this.activeFireVoices >= 5) return true;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = pitch;
     const gain = this.ctx.createGain();
     gain.gain.value = volume;
     src.connect(gain).connect(this.ctx.destination);
+    if (key === 'fire') this.activeFireVoices++;
+    src.onended = () => {
+      if (key === 'fire') this.activeFireVoices = Math.max(0, this.activeFireVoices - 1);
+      try {
+        src.disconnect();
+        gain.disconnect();
+      } catch {
+        // already disconnected
+      }
+    };
     src.start(0, Math.min(offsetSec, Math.max(0, buf.duration - 0.05)));
     return true;
   }
 
   private playSynthShot(pitch: number, volume: number): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
+    if (this.activeFireVoices >= 4) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -175,6 +189,16 @@ class AudioManager {
     gain.gain.setValueAtTime(volume, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
     osc.connect(gain).connect(this.ctx.destination);
+    this.activeFireVoices++;
+    osc.onended = () => {
+      this.activeFireVoices = Math.max(0, this.activeFireVoices - 1);
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {
+        // already disconnected
+      }
+    };
     osc.start(t);
     osc.stop(t + 0.12);
   }

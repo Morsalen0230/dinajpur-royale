@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { TerrainHeightmap } from './terrainHeightmap';
+import { SpatialMeshCollider } from './worldCollision';
+import { detectDeviceMemoryProfile } from './webglUtils';
 
 /**
  * Shared Dinajpur Island paved road polylines (world X, Z coordinates).
@@ -79,18 +81,32 @@ export const DINAJPUR_ROAD_ROUTES: Array<Array<[number, number]>> = [
   ],
 ];
 
+export interface RoadPropColliderSpec {
+  cx: number;
+  cy: number;
+  cz: number;
+  sx: number;
+  sy: number;
+  sz: number;
+}
+
 export interface RoadNetworkHandle {
   group: THREE.Group;
   snapToTerrainMesh: (terrainMeshRoot: THREE.Object3D) => void;
+  sampleRoadFloor: (x: number, z: number, footY: number, maxStepUp?: number) => number;
+  propColliders: RoadPropColliderSpec[];
   dispose: () => void;
 }
 
 function createAsphaltRoadTexture(): THREE.CanvasTexture {
+  const isUltraLite = detectDeviceMemoryProfile().isUltraLowRam;
+  const dim = isUltraLite ? 256 : 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = dim;
+  canvas.height = dim;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(dim / 512, dim / 512);
     // Solid opaque roadbed cross-section:
     // 0..48 & 464..512 = sloped earthen/terracotta brick embankment skirts
     // 48..76 & 436..464 = Dinajpur red-brick highway curb shoulders
@@ -124,7 +140,8 @@ function createAsphaltRoadTexture(): THREE.CanvasTexture {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    for (let i = 0; i < 4200; i++) {
+    const grainCount = isUltraLite ? 1400 : 4200;
+    for (let i = 0; i < grainCount; i++) {
       const gx = 78 + rand() * 356;
       const gy = rand() * 512;
       const tone = 30 + Math.floor(rand() * 48);
@@ -153,16 +170,19 @@ function createAsphaltRoadTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 2;
+  tex.anisotropy = isUltraLite ? 1 : 2;
   return tex;
 }
 
 function createJunctionRoundaboutTexture(): THREE.CanvasTexture {
+  const isUltraLite = detectDeviceMemoryProfile().isUltraLowRam;
+  const dim = isUltraLite ? 128 : 256;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = dim;
+  canvas.height = dim;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(dim / 256, dim / 256);
     ctx.fillStyle = '#333840';
     ctx.fillRect(0, 0, 256, 256);
 
@@ -394,8 +414,8 @@ export function buildDinajpurRoadNetwork(
       const base = vOffset;
       const pushRow = (s: CrossSection) => {
         const ySkirt = s.baseY - 0.85;
-        const yEdge = s.baseY + 0.22;
-        const yCenter = s.baseY + 0.30;
+        const yEdge = s.baseY + 0.12;
+        const yCenter = s.baseY + 0.18;
         positions.push(
           s.sLx, ySkirt, s.sLz,
           s.lx, yEdge, s.lz,
@@ -412,9 +432,9 @@ export function buildDinajpurRoadNetwork(
         );
         vertexMeta.push(
           { x: s.sLx, z: s.sLz, lift: -0.85, sliceIdx: s.sliceIdx, role: 'skirtL' },
-          { x: s.lx, z: s.lz, lift: 0.22, sliceIdx: s.sliceIdx, role: 'edgeL' },
-          { x: s.cx, z: s.cz, lift: 0.30, sliceIdx: s.sliceIdx, role: 'center' },
-          { x: s.rx, z: s.rz, lift: 0.22, sliceIdx: s.sliceIdx, role: 'edgeR' },
+          { x: s.lx, z: s.lz, lift: 0.12, sliceIdx: s.sliceIdx, role: 'edgeL' },
+          { x: s.cx, z: s.cz, lift: 0.18, sliceIdx: s.sliceIdx, role: 'center' },
+          { x: s.rx, z: s.rz, lift: 0.12, sliceIdx: s.sliceIdx, role: 'edgeR' },
           { x: s.sRx, z: s.sRz, lift: -0.85, sliceIdx: s.sliceIdx, role: 'skirtR' }
         );
       };
@@ -488,14 +508,29 @@ export function buildDinajpurRoadNetwork(
   for (const [jx, jz, jr] of junctionCenters) {
     const jh = terrain.getGroundHeight(jx, jz);
     if (jh <= waterClearY) continue;
-    const cylGeo = new THREE.CylinderGeometry(jr, jr + 0.85, 1.15, 24);
+    const cylGeo = new THREE.CylinderGeometry(jr, jr + 0.85, 1.05, 24);
     const cyl = new THREE.Mesh(cylGeo, [roundaboutSideMat, roundaboutTopMat, roundaboutSideMat]);
-    cyl.position.set(jx, jh - 0.24, jz);
+    cyl.position.set(jx, jh - 0.32, jz);
     cyl.receiveShadow = true;
     cyl.renderOrder = 3;
     group.add(cyl);
     roundaboutMeshes.push({ mesh: cyl, x: jx, z: jz, geo: cylGeo });
   }
+
+  // Dedicated walkable road/roundabout surface collider so characters & bots NEVER sink into asphalt!
+  const roadSurfaceCollider = new SpatialMeshCollider(4.5);
+  const rebuildRoadSurfaceCollider = () => {
+    roadSurfaceCollider.clear();
+    roadMesh.updateMatrixWorld(true);
+    roadSurfaceCollider.addObjectMeshes(roadMesh);
+    for (const r of roundaboutMeshes) {
+      r.mesh.updateMatrixWorld(true);
+      roadSurfaceCollider.addObjectMeshes(r.mesh);
+    }
+  };
+  rebuildRoadSurfaceCollider();
+
+  const propColliders: RoadPropColliderSpec[] = [];
 
   // Instanced Highway Reflector Bollards
   const postGeo = new THREE.BoxGeometry(0.2, 0.78, 0.16);
@@ -569,6 +604,20 @@ export function buildDinajpurRoadNetwork(
     signGroup.add(poleL, poleR, board);
     group.add(signGroup);
     placedProps.push({ x: s.x, z: s.z, yOffset: 0, obj: signGroup });
+    // Solid colliders for left & right steel sign poles
+    const radSign = THREE.MathUtils.degToRad(s.yawDeg);
+    const cosS = Math.cos(radSign);
+    const sinS = Math.sin(radSign);
+    for (const side of [-0.95, 0.95]) {
+      propColliders.push({
+        cx: s.x + side * cosS,
+        cy: sy + 1.8,
+        cz: s.z - side * sinS,
+        sx: 0.36,
+        sy: 3.6,
+        sz: 0.36,
+      });
+    }
     signDisposables.push(() => {
       tex.dispose();
       faceMat.dispose();
@@ -634,6 +683,16 @@ export function buildDinajpurRoadNetwork(
       dummy.updateMatrix();
       lampBulbInst.setMatrixAt(i, dummy.matrix);
       placedProps.push({ x: lx + armOffX * 1.95, z: lz + armOffZ * 1.95, yOffset: 5.92, inst: lampBulbInst, instIdx: i, rotY: rad });
+
+      // Solid streetlamp pole collider
+      propColliders.push({
+        cx: lx,
+        cy: ly + 2.8,
+        cz: lz,
+        sx: 0.38,
+        sy: 5.6,
+        sz: 0.38,
+      });
     }
     lampPoleInst.instanceMatrix.needsUpdate = true;
     lampArmInst.instanceMatrix.needsUpdate = true;
@@ -674,11 +733,11 @@ export function buildDinajpurRoadNetwork(
       return terrain.getGroundHeight(x, z);
     };
 
-    // Ultra-fast stride-4 terrain raycasting (<10ms total!) with linear interpolation between slices
-    // so roads hug clean_terrain.glb smoothly with ZERO loading stutter!
+    // Accurate stride-2 terrain raycasting with linear interpolation between slices
+    // so roads hug clean_terrain.glb closely and never tower awkwardly above ground dips!
     const totalSlices = sliceSamples.length;
     const sliceBaseY = new Float32Array(totalSlices);
-    const stride = 4;
+    const stride = 2;
     const keyIndices: number[] = [];
     for (let i = 0; i < totalSlices; i += stride) {
       keyIndices.push(i);
@@ -719,11 +778,14 @@ export function buildDinajpurRoadNetwork(
     roadGeo.computeVertexNormals();
     roadGeo.computeBoundingSphere();
 
-    // Snap roundabouts to exact terrain height
+    // Snap roundabouts to exact terrain height flush with road crown
     for (const r of roundaboutMeshes) {
       const ry = sampleExactY(r.x, r.z);
-      r.mesh.position.y = ry - 0.22;
+      r.mesh.position.y = ry - 0.32;
     }
+
+    // Rebuild walkable road surface collider after snapping so player feet match exact final road Y!
+    rebuildRoadSurfaceCollider();
 
     // Snap signboards, bollards & streetlamps to exact terrain height
     const dummy = new THREE.Object3D();
@@ -749,7 +811,11 @@ export function buildDinajpurRoadNetwork(
   return {
     group,
     snapToTerrainMesh,
+    sampleRoadFloor: (x: number, z: number, footY: number, maxStepUp = 1.4) =>
+      roadSurfaceCollider.sampleWalkableFloor(x, z, footY, maxStepUp),
+    propColliders,
     dispose: () => {
+      roadSurfaceCollider.clear();
       scene.remove(group);
       roadGeo.dispose();
       roadTex.dispose();
