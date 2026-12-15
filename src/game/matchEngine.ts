@@ -465,8 +465,18 @@ export function startMatchEngine(opts: MatchEngineOptions): MatchEngineControls 
   const tracers: TracerBeam[] = [];
   const impacts: ImpactSpark[] = [];
   const impactGeo = new THREE.OctahedronGeometry(0.14, 0);
-  // 22 enemies by default (20 on ultra-low-RAM 1-2GB phones) with distance culling & tiered LOD for smooth mobile FPS
-  const botCount = isOnlineSquad ? 22 : isUltraLite ? 20 : 22;
+  // Keep bot counts lightweight for low-RAM phones to prevent lag/OOM:
+  // Ultra-low (<=2GB): 6 bots | Low-RAM mobile (<=4GB) or Smooth: 8 bots | Balanced: 10 bots | Ultra/PC: 12 bots | Online Squad: 10 bots
+  const isBudgetMobile = memProfile.isTouchMobile && memProfile.ramGb <= 4;
+  const botCount = isOnlineSquad
+    ? 10
+    : isUltraLite
+    ? 6
+    : quality === 0 || memProfile.isLowRam || isBudgetMobile
+    ? 8
+    : quality === 1
+    ? 10
+    : 12;
   const initialTotalPlayers = botCount + (isOnlineSquad ? Math.max(1, initialRoomSnap.players.length) : 1);
 
   const spawnBots = () => {
