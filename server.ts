@@ -352,12 +352,18 @@ async function startServer() {
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
-        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n` +
+        `        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n` +
         `  <url>\n` +
         `    <loc>${origin}/</loc>\n` +
         `    <lastmod>${today}</lastmod>\n` +
         `    <changefreq>weekly</changefreq>\n` +
         `    <priority>1.0</priority>\n` +
+        `    <image:image>\n` +
+        `      <image:loc>${origin}/og-cover.png</image:loc>\n` +
+        `      <image:title>বাংলা ব্যাটল (Bangla Battle) – 3D Battle Royale Game</image:title>\n` +
+        `      <image:caption>বাংলা ব্যাটল (Bangla Battle / Bengal Battle) — দিনাজপুরের ম্যাপে তৈরি ফ্রি 3D ব্যাটল রয়্যাল গেম</image:caption>\n` +
+        `    </image:image>\n` +
         `  </url>\n` +
         `</urlset>\n`
     );
