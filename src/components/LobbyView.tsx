@@ -55,6 +55,7 @@ import { assetLibrary } from '../game/assetLibrary';
 import { MinimapCanvas } from './MinimapCanvas';
 import { AssetStreamingBar } from './AssetStreamingBar';
 import { SettingsModal } from './SettingsModal';
+import { PlayerProfile } from '../game/playerProfileService';
 
 type DrawerId = '' | 'hero' | 'drop' | 'room';
 type LobbyModeSelection = 'solo' | TeamMode;
@@ -64,11 +65,13 @@ interface LobbyViewProps {
   selectedPoiId: string;
   quality: QualityPreset;
   forceMobileHud: boolean;
+  playerProfile?: PlayerProfile | null;
   onSelectCharacter: (id: CharacterId) => void;
   onSelectPoi: (id: string) => void;
   onCycleQuality: () => void;
   onToggleTouchHud: () => void;
   onStartMatch: () => void;
+  onOpenProfile?: () => void;
 }
 
 interface StageActorSlot {
@@ -308,11 +311,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   selectedPoiId,
   quality,
   forceMobileHud,
+  playerProfile,
   onSelectCharacter,
   onSelectPoi,
   onCycleQuality,
   onToggleTouchHud,
   onStartMatch,
+  onOpenProfile,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
@@ -329,7 +334,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [selectedMode, setSelectedMode] = useState<TeamMode>(() =>
     networkClient.snapshot.inRoom ? networkClient.snapshot.mode : 'duo'
   );
-  const [playerName, setPlayerName] = useState(networkClient.playerName);
+  const [playerName, setPlayerName] = useState(
+    playerProfile?.displayName || networkClient.playerName
+  );
+  useEffect(() => {
+    if (playerProfile?.displayName) {
+      setPlayerName(playerProfile.displayName);
+      networkClient.setPlayerName(playerProfile.displayName);
+    }
+  }, [playerProfile?.displayName]);
   const [roomCodeInput, setRoomCodeInput] = useState(networkClient.snapshot.roomCode);
   const [chatInput, setChatInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -1003,14 +1016,29 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       <header className="pointer-events-auto absolute top-0 inset-x-0 z-20 flex items-center justify-between gap-2 px-3 sm:px-5 py-2.5">
         <div className="flex items-baseline gap-2.5 min-w-0">
           <h1 className="truncate text-sm sm:text-xl font-black tracking-wider text-amber-300">
-            BENGAL BATTLE
+            বাংলা ব্যাটল
           </h1>
           <span className="hidden md:inline text-xs font-medium text-slate-300/75 whitespace-nowrap">
-            বেঙ্গল ব্যাটেল · দিনাজপুর 3D ব্যাটল রয়্যাল · {activeLobbyMode === 'solo' ? 'সোলো' : activeLobbyMode === 'duo' ? 'ডুও ২-জন' : 'স্কোয়াড ৪-জন'}
+            BANGLA BATTLE · দিনাজপুর 3D ব্যাটল রয়্যাল · {activeLobbyMode === 'solo' ? 'সোলো' : activeLobbyMode === 'duo' ? 'ডুও ২-জন' : 'স্কোয়াড ৪-জন'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {playerProfile && onOpenProfile && (
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              title="আমার প্রোফাইল ও ম্যাচ হিস্ট্রি"
+              className="flex items-center gap-1.5 rounded-lg border border-emerald-400/50 bg-[#101c2c]/95 hover:bg-emerald-700/80 h-8 px-2.5 text-[11px] sm:text-xs font-bold text-emerald-200 hover:text-white transition max-w-[130px] sm:max-w-[175px]"
+            >
+              <User className="w-3.5 h-3.5 shrink-0 text-emerald-300" />
+              <span className="truncate">{playerProfile.displayName}</span>
+              <span className="hidden md:inline text-[10px] text-amber-300 font-black">
+                · {playerProfile.totalMatches}M
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -1047,13 +1075,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             className="flex items-center gap-1.5 rounded-lg border border-amber-400/55 bg-[#1b1f2e]/95 hover:bg-amber-600/90 h-8 px-2.5 text-[11px] sm:text-xs font-bold text-amber-200 hover:text-white transition whitespace-nowrap"
           >
             <Settings className="w-3.5 h-3.5 shrink-0" />
-            <span>সেটিংস</span>
+            <span className="hidden sm:inline">সেটিংস</span>
           </button>
 
           <button
             type="button"
             onClick={onCycleQuality}
-            className="flex items-center gap-1 rounded-lg border border-slate-700/90 bg-[#10182b]/92 hover:bg-[#1a2642] h-8 px-2.5 text-[11px] sm:text-xs font-semibold text-sky-200 transition whitespace-nowrap"
+            className="hidden sm:flex items-center gap-1 rounded-lg border border-slate-700/90 bg-[#10182b]/92 hover:bg-[#1a2642] h-8 px-2.5 text-[11px] sm:text-xs font-semibold text-sky-200 transition whitespace-nowrap"
           >
             <Monitor className="w-3.5 h-3.5 shrink-0" />
             <span>{QUALITY_NAMES[quality]}</span>

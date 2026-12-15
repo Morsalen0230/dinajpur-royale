@@ -376,10 +376,12 @@ export function createCharacterRig(
   let reloadTimer = 0;
   let reloadSpeedScale = 1.0;
   let landingTimer = 0;
+  let crouchBlend = 0;
+  let crouchMoveBlend = 0;
   let isDead = false;
   let deathProgress = 0;
 
-  // Reusable scratch vectors/matrices for zero-GC bone tracking
+  // Reusable scratch vectors/matrices/quats for zero-GC bone tracking & procedural tactical crouch
   const _invRoot = new THREE.Matrix4();
   const _rHandWorld = new THREE.Vector3();
   const _lHandWorld = new THREE.Vector3();
@@ -388,6 +390,8 @@ export function createCharacterRig(
   const _barrelDir = new THREE.Vector3();
   const _spineWorld = new THREE.Vector3();
   const _spineLocal = new THREE.Vector3();
+  const _localXAxis = new THREE.Vector3(1, 0, 0);
+  const _crouchQuat = new THREE.Quaternion();
   // Upright diagonal Free Fire back sling in root local space:
   // Step 1: rotate +90deg Y (barrel -> -X left, stock -> +X right, mag -> -Y down, flat against back)
   // Step 2: rotate +47deg Z (stock up-right behind right shoulder, barrel down-left toward left hip, mag upright)
@@ -401,6 +405,51 @@ export function createCharacterRig(
   const _aimDirLocal = new THREE.Vector3();
   const _gripPos = new THREE.Vector3();
   const _fwdDefault = new THREE.Vector3(0, 0, -1);
+
+  function applyTacticalCrouchPose(hero: ClonedHeroInstance, weight: number, movingWeight: number): void {
+    if (weight <= 0.001) return;
+    // Slightly soften bend during crouch-walk so running strides look fluid without clipping
+    const bendScale = THREE.MathUtils.lerp(1.0, 0.72, movingWeight);
+    const w = weight * bendScale;
+
+    if (hero.hipsBone) {
+      const hipDrop = THREE.MathUtils.lerp(38.5, 28.0, movingWeight);
+      hero.hipsBone.position.y -= hipDrop * weight;
+    }
+    if (hero.leftUpLegBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, 0.95 * w);
+      hero.leftUpLegBone.quaternion.multiply(_crouchQuat);
+    }
+    if (hero.leftLegBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, -1.62 * w);
+      hero.leftLegBone.quaternion.multiply(_crouchQuat);
+    }
+    if (hero.leftFootBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, 0.65 * w);
+      hero.leftFootBone.quaternion.multiply(_crouchQuat);
+    }
+    if (hero.rightUpLegBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, 0.85 * w);
+      hero.rightUpLegBone.quaternion.multiply(_crouchQuat);
+    }
+    if (hero.rightLegBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, -1.65 * w);
+      hero.rightLegBone.quaternion.multiply(_crouchQuat);
+    }
+    if (hero.rightFootBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, 0.76 * w);
+      hero.rightFootBone.quaternion.multiply(_crouchQuat);
+    }
+    // Keep torso upright (tiny 3.5deg combat lean) and lift head level so eyes stay forward on crosshair
+    if (hero.spineBaseBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, 0.06 * weight);
+      hero.spineBaseBone.quaternion.multiply(_crouchQuat);
+    }
+    if (hero.headBone) {
+      _crouchQuat.setFromAxisAngle(_localXAxis, -0.22 * weight);
+      hero.headBone.quaternion.multiply(_crouchQuat);
+    }
+  }
 
   function syncFbxClips(): void {
     if (!fbxHero) return;
@@ -794,14 +843,17 @@ export function createCharacterRig(
           return;
         }
 
-        // Subtle crouch height offset if crouch clip hasn't streamed yet
-        const hasCrouchClip = fbxActions.has('crouch_armed');
-        const targetFbxY = crouching && !hasCrouchClip ? -0.32 : 0;
-        fbxHero.root.position.y = THREE.MathUtils.lerp(fbxHero.root.position.y, targetFbxY, Math.min(1, dt * 12));
+        // Keep root planted at ground Y=0; hipsBone drops cleanly during tactical crouch
+        const canApplyCrouch = crouching && onGround && !skydiving && !inWater && landingTimer <= 0;
+        const targetCrouchBlend = canApplyCrouch ? 1 : 0;
+        crouchBlend = THREE.MathUtils.lerp(crouchBlend, targetCrouchBlend, Math.min(1, dt * 13));
+        const targetCrouchMove = canApplyCrouch && horizSpeed > 0.3 ? 1 : 0;
+        crouchMoveBlend = THREE.MathUtils.lerp(crouchMoveBlend, targetCrouchMove, Math.min(1, dt * 10));
+        fbxHero.root.position.y = THREE.MathUtils.lerp(fbxHero.root.position.y, 0, Math.min(1, dt * 12));
 
-        // Smooth subtle counter-yaw when standing & aiming armed so shoulders align cleanly with crosshair
-        const armedStandingAim = !forLobby && gunEquipped && !skydiving && !inWater && landingTimer <= 0 && horizSpeed <= 0.4;
-        const targetBodyYaw = armedStandingAim ? (isScoped || recoilTimer > 0 ? 0.18 : 0.11) : 0;
+        // Smooth subtle counter-yaw when standing or crouched & aiming armed so shoulders align cleanly with crosshair
+        const armedAimStance = !forLobby && gunEquipped && !skydiving && !inWater && landingTimer <= 0 && horizSpeed <= 0.4;
+        const targetBodyYaw = armedAimStance ? (isScoped || recoilTimer > 0 ? 0.18 : 0.11) : 0;
         fbxHero.root.rotation.y = THREE.MathUtils.lerp(fbxHero.root.rotation.y, targetBodyYaw, Math.min(1, dt * 9));
 
         if (skydiving) {
@@ -814,34 +866,37 @@ export function createCharacterRig(
           playFbxAnim('reload', reloadSpeedScale, 0.1);
         } else if (!onGround) {
           playFbxAnim(gunEquipped ? 'run_armed' : 'sprint_unarmed', 0.55, 0.12);
-        } else if (crouching) {
-          playFbxAnim('crouch_armed', horizSpeed > 0.3 ? 1.05 : 0.45, 0.14);
         } else if (gunEquipped) {
           const isStrafing = Math.abs(localMoveX) > 0.48 && Math.abs(localMoveX) >= Math.abs(localMoveY) * 0.75;
           if (horizSpeed > 0.35 && isStrafing && fbxActions.has('strafe')) {
-            playFbxAnim('strafe', horizSpeed > 4.5 ? 1.15 : 0.9, 0.12);
-          } else if (horizSpeed > 5.8) {
+            playFbxAnim('strafe', crouching ? 0.78 : horizSpeed > 4.5 ? 1.15 : 0.9, 0.12);
+          } else if (horizSpeed > 5.8 && !crouching) {
             playFbxAnim('run_armed', 1.25, 0.12);
-          } else if (horizSpeed > 2.4) {
+          } else if (horizSpeed > 2.4 && !crouching) {
             playFbxAnim('run_armed', 0.96, 0.12);
           } else if (horizSpeed > 0.3) {
-            playFbxAnim('run_armed', 0.68, 0.14);
+            playFbxAnim('run_armed', crouching ? 0.76 : 0.68, 0.14);
           } else if ((recoilTimer > 0 || isScoped) && fbxActions.has('shoot')) {
             playFbxAnim('shoot', recoilTimer > 0 ? 1.3 : 0.15, 0.06);
           } else {
-            playFbxAnim('idle_armed', forLobby ? 0.55 : 0.4, 0.16);
+            playFbxAnim('idle_armed', forLobby ? 0.55 : crouching ? 0.25 : 0.4, 0.16);
           }
         } else {
-          if (horizSpeed > 6.6) {
+          if (horizSpeed > 6.6 && !crouching) {
             playFbxAnim('sprint_unarmed', 1.12, 0.12);
           } else if (horizSpeed > 0.3) {
-            playFbxAnim('walk_unarmed', THREE.MathUtils.clamp(horizSpeed / 4.6, 0.85, 1.22), 0.14);
+            playFbxAnim(
+              'walk_unarmed',
+              crouching ? 0.8 : THREE.MathUtils.clamp(horizSpeed / 4.6, 0.85, 1.22),
+              0.14
+            );
           } else {
-            playFbxAnim('idle_unarmed', 0.35, 0.16);
+            playFbxAnim('idle_unarmed', crouching ? 0.22 : 0.35, 0.16);
           }
         }
 
         fbxHero.mixer.update(dt);
+        applyTacticalCrouchPose(fbxHero, crouchBlend, crouchMoveBlend);
         updateFbxWeaponAttachment(
           skydiving,
           inWater,

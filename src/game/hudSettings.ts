@@ -330,6 +330,53 @@ class HudSettingsStore {
     this.persistAndEmit();
   }
 
+  public hydrateFromCloud(raw: Partial<HudSettingsState> | undefined | null): void {
+    if (!raw || typeof raw !== 'object') return;
+    const mergedLayout = getPresetLayout('classic_2f');
+    if (raw.layout && typeof raw.layout === 'object') {
+      for (const id of HUD_ELEMENT_IDS) {
+        const saved = raw.layout[id];
+        if (saved && typeof saved === 'object') {
+          const def = mergedLayout[id];
+          mergedLayout[id] = {
+            id,
+            x: clampFinite(saved.x, 3, 97, def.x),
+            y: clampFinite(saved.y, 3, 97, def.y),
+            scale: clampFinite(saved.scale, 0.5, 1.8, def.scale),
+            opacity: clampFinite(saved.opacity, 0.25, 1.0, def.opacity),
+            visible: typeof saved.visible === 'boolean' ? saved.visible : def.visible,
+          };
+        }
+      }
+    }
+    const mergedSens: SensitivitySettings = {
+      general: clampFinite(raw.sensitivity?.general, 0.3, 2.0, 1.0),
+      scope: clampFinite(raw.sensitivity?.scope, 0.2, 1.5, 0.65),
+      dragFire: clampFinite(raw.sensitivity?.dragFire, 0.3, 1.8, 0.95),
+      aimAssist:
+        typeof raw.sensitivity?.aimAssist === 'boolean'
+          ? raw.sensitivity.aimAssist
+          : true,
+    };
+    const rawCol = raw.desktop?.crosshairColor;
+    const mergedDesktop: DesktopSettings = {
+      mouseSens: clampFinite(raw.desktop?.mouseSens, 0.3, 2.0, 1.0),
+      mouseScopeSens: clampFinite(raw.desktop?.mouseScopeSens, 0.2, 1.5, 0.6),
+      invertY: Boolean(raw.desktop?.invertY ?? false),
+      fov: clampFinite(raw.desktop?.fov, 60, 90, 70),
+      crosshairColor:
+        rawCol && VALID_CROSSHAIR_COLORS.includes(rawCol) ? rawCol : '#ffffff',
+      showHints:
+        typeof raw.desktop?.showHints === 'boolean' ? raw.desktop.showHints : true,
+    };
+    this.state = {
+      layout: mergedLayout,
+      sensitivity: mergedSens,
+      desktop: mergedDesktop,
+    };
+    this.persistAndEmit();
+  }
+
   public resetAll(): void {
     this.state = {
       layout: getPresetLayout('classic_2f'),

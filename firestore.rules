@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in [
+          'williamjohn76383@gmail.com',
+          'mdmorsalenislam39@gmail.com'
+        ];
+    }
+
+    function isValidPlayerCreate(data) {
+      return data.keys().hasAll([
+          'accountId',
+          'displayName',
+          'normalizedName',
+          'pinHash',
+          'ownerUid',
+          'totalMatches',
+          'totalKills',
+          'totalWins',
+          'totalDamage',
+          'createdAt',
+          'lastLoginAt'
+        ])
+        && data.accountId is string && data.accountId.size() >= 6 && data.accountId.size() <= 80
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 32
+        && data.pinHash is string && data.pinHash.size() == 64
+        && data.ownerUid == request.auth.uid
+        && data.totalMatches is int && data.totalMatches >= 0 && data.totalMatches <= 100000
+        && data.totalKills is int && data.totalKills >= 0 && data.totalKills <= 1000000
+        && data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 100000
+        && data.totalDamage is int && data.totalDamage >= 0 && data.totalDamage <= 100000000;
+    }
+
+    function isValidPlayerUpdate(data, existing) {
+      return data.accountId == existing.accountId
+        && data.pinHash == existing.pinHash
+        && data.createdAt == existing.createdAt
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 32
+        && data.totalMatches is int && data.totalMatches >= existing.totalMatches && data.totalMatches <= 100000
+        && data.totalKills is int && data.totalKills >= existing.totalKills && data.totalKills <= 1000000
+        && data.totalWins is int && data.totalWins >= existing.totalWins && data.totalWins <= 100000
+        && data.totalDamage is int && data.totalDamage >= existing.totalDamage && data.totalDamage <= 100000000
+        && (!('recentMatches' in data) || (data.recentMatches is list && data.recentMatches.size() <= 25));
+    }
+
+    match /players/{accountId} {
+      // Signed-in players query by pinHash during login and read their own doc; admins list all players.
+      allow get: if isSignedIn();
+      allow list: if isAdmin()
+        || (isSignedIn() && request.query.limit <= 35);
+      allow create: if isSignedIn()
+        && request.resource.data.accountId == accountId
+        && isValidPlayerCreate(request.resource.data);
+      allow update: if isAdmin()
+        || (
+          isSignedIn()
+          && isValidPlayerUpdate(request.resource.data, resource.data)
+          && (
+            resource.data.ownerUid == request.auth.uid
+            || request.resource.data.ownerUid == request.auth.uid
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /test/connection {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

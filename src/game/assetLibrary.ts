@@ -40,6 +40,15 @@ export interface ClonedHeroInstance {
   rightHandBone: THREE.Object3D | null;
   leftHandBone: THREE.Object3D | null;
   spineBone: THREE.Object3D | null;
+  hipsBone: THREE.Object3D | null;
+  spineBaseBone: THREE.Object3D | null;
+  headBone: THREE.Object3D | null;
+  leftUpLegBone: THREE.Object3D | null;
+  leftLegBone: THREE.Object3D | null;
+  leftFootBone: THREE.Object3D | null;
+  rightUpLegBone: THREE.Object3D | null;
+  rightLegBone: THREE.Object3D | null;
+  rightFootBone: THREE.Object3D | null;
   applyTint: (charId: CharacterId) => void;
   setShadowCasting: (enabled: boolean) => void;
   dispose: () => void;
@@ -737,10 +746,10 @@ class AssetLibrary {
             const steadyWalk = subclipSeconds(clean, 'walk_unarmed', 1.45, Math.min(2.55, clean.duration));
             this.heroAnimClips.set('idle_unarmed', idleUnarmed);
             this.heroAnimClips.set('walk_unarmed', steadyWalk);
-          } else if (key === 'hard_landing' && clean.duration > 1.3) {
+          } else if (key === 'hard_landing') {
+            // Do NOT slice hard_landing as crouch_armed (that was a head-down fall recovery loop).
+            // Tactical upright crouch is driven smoothly via procedural leg/hip pose in characterMesh.ts.
             this.heroAnimClips.set('hard_landing', clean);
-            const crouchClip = subclipSeconds(clean, 'crouch_armed', 1.1, Math.min(1.48, clean.duration));
-            this.heroAnimClips.set('crouch_armed', crouchClip);
           } else {
             this.heroAnimClips.set(key, clean);
           }
@@ -1020,6 +1029,15 @@ class AssetLibrary {
     const rightHandBone = findHeroBone(cloned, 'righthand');
     const leftHandBone = findHeroBone(cloned, 'lefthand');
     const spineBone = findHeroBone(cloned, 'spine2') ?? findHeroBone(cloned, 'spine1');
+    const hipsBone = findHeroBone(cloned, 'hips');
+    const spineBaseBone = findHeroBone(cloned, 'spine');
+    const headBone = findHeroBone(cloned, 'head');
+    const leftUpLegBone = findHeroBone(cloned, 'leftupleg');
+    const leftLegBone = findHeroBone(cloned, 'leftleg');
+    const leftFootBone = findHeroBone(cloned, 'leftfoot');
+    const rightUpLegBone = findHeroBone(cloned, 'rightupleg');
+    const rightLegBone = findHeroBone(cloned, 'rightleg');
+    const rightFootBone = findHeroBone(cloned, 'rightfoot');
 
     return {
       root: cloned,
@@ -1027,6 +1045,15 @@ class AssetLibrary {
       rightHandBone,
       leftHandBone,
       spineBone,
+      hipsBone,
+      spineBaseBone,
+      headBone,
+      leftUpLegBone,
+      leftLegBone,
+      leftFootBone,
+      rightUpLegBone,
+      rightLegBone,
+      rightFootBone,
       applyTint,
       setShadowCasting,
       dispose: () => {

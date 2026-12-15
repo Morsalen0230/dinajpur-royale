@@ -28,15 +28,18 @@ import { MinimapCanvas } from './MinimapCanvas';
 import { TouchJoystick } from './TouchJoystick';
 import { AssetStreamingBar } from './AssetStreamingBar';
 import { SettingsModal } from './SettingsModal';
+import { MatchHistoryRecord } from '../game/playerProfileService';
 
 interface MatchViewProps {
   characterId: CharacterId;
   dropPoiId: string;
   quality: QualityPreset;
   mobileControlsEnabled: boolean;
+  landscapeBlocked?: boolean;
   onToggleTouchHud: () => void;
   onReturnLobby: () => void;
   onPlayAgain: () => void;
+  onRecordMatchResult?: (match: Omit<MatchHistoryRecord, 'playedAt'>) => void;
 }
 
 export const MatchView: React.FC<MatchViewProps> = ({
@@ -44,9 +47,11 @@ export const MatchView: React.FC<MatchViewProps> = ({
   dropPoiId,
   quality,
   mobileControlsEnabled,
+  landscapeBlocked = false,
   onToggleTouchHud,
   onReturnLobby,
   onPlayAgain,
+  onRecordMatchResult,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<MatchEngineControls | null>(null);
@@ -59,7 +64,6 @@ export const MatchView: React.FC<MatchViewProps> = ({
   const [fullMapOpen, setFullMapOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [portraitTipDismissed, setPortraitTipDismissed] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1024,
     h: typeof window !== 'undefined' ? window.innerHeight : 600,
@@ -170,8 +174,24 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
   // Pause combat inputs & release any held touch pointers when Settings, Full Map, or Match End is active
   const matchEnded = Boolean(hud?.matchEnded);
+  const recordedMatchRef = useRef(false);
   useEffect(() => {
-    const paused = settingsOpen || fullMapOpen;
+    if (!hud?.matchEnded || recordedMatchRef.current || !onRecordMatchResult) return;
+    recordedMatchRef.current = true;
+    onRecordMatchResult({
+      mode: hud.teamMode,
+      rank: hud.finalRank,
+      totalPlayers: hud.initialTotalPlayers,
+      kills: hud.kills,
+      damage: hud.totalDamage,
+      victory: hud.victory,
+      characterId,
+      dropPoi: dropPoiId,
+    });
+  }, [hud, characterId, dropPoiId, onRecordMatchResult]);
+
+  useEffect(() => {
+    const paused = settingsOpen || fullMapOpen || landscapeBlocked;
     engineRef.current?.setInputPaused(paused);
     if (paused || matchEnded) {
       lookPointerRef.current = null;
@@ -180,7 +200,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
       engineRef.current?.setMobileFiring(false);
       engineRef.current?.setMobileMove(0, 0);
     }
-  }, [settingsOpen, fullMapOpen, matchEnded]);
+  }, [settingsOpen, fullMapOpen, landscapeBlocked, matchEnded]);
 
   // Allow Escape key to close Settings or Full Map cleanly
   useEffect(() => {
@@ -507,32 +527,8 @@ export const MatchView: React.FC<MatchViewProps> = ({
         );
       })()}
 
-      {/* 2B. Top-Center Banners, Team Ping, Killfeed & Portrait Hint */}
+      {/* 2B. Top-Center Banners, Team Ping & Killfeed */}
       <div className="pointer-events-none absolute top-14 sm:top-16 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1 w-[min(64vw,460px)] text-center">
-        {isPortraitPhone && !portraitTipDismissed && !hud?.matchEnded && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-amber-300/60 bg-[#0d1628]/92 px-2.5 py-1 text-[10px] font-semibold text-amber-200 shadow"
-          >
-            <Smartphone className="w-3.5 h-3.5 text-amber-300 shrink-0 rotate-90" />
-            <span>আড়াআড়ি (Landscape) ধরলে সেরা ভিউ পাবেন</span>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="rounded bg-amber-500/80 px-1.5 py-0.5 text-[9px] font-bold text-[#0b101d]"
-            >
-              ফুলস্ক্রিন
-            </button>
-            <button
-              type="button"
-              onClick={() => setPortraitTipDismissed(true)}
-              className="text-slate-300 hover:text-white"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         {hud?.bannerText && (
           <div className="whitespace-pre-line rounded-lg bg-[#0b1220]/85 px-3 py-1 text-xs sm:text-base font-bold text-[#ffe040] border border-amber-400/50">
             {hud.bannerText}
