@@ -458,6 +458,264 @@ export function buildDinajpurWorld(
     addSolidBox(origin.x, baseTop + 6.2, origin.z, 2.2, 1.8, 2.2, mats.terraTrim, 0, false, false);
   };
 
+  // Dedicated 3D Creator Tribute Billboard (double-sided, illuminated, with photo, name & WhatsApp)
+  const creatorDisposableGeos: THREE.BufferGeometry[] = [];
+  const creatorDisposableMats: THREE.Material[] = [];
+  const creatorDisposableTexs: THREE.Texture[] = [];
+
+  const buildCreatorBillboard = (origin: { x: number; y: number; z: number }, rotYDeg = 18) => {
+    keepouts.push({ x: origin.x, z: origin.z, r: 8.5 });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 560;
+    const ctx = canvas.getContext('2d');
+
+    const drawBillboardCanvas = (portraitImg?: HTMLImageElement) => {
+      if (!ctx) return;
+      const W = canvas.width;
+      const H = canvas.height;
+
+      // Rich tactical dark navy gradient background
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#0a1224');
+      bg.addColorStop(0.55, '#121f3d');
+      bg.addColorStop(1, '#091020');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle diagonal tactical accent stripe
+      ctx.fillStyle = 'rgba(245, 184, 52, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.62, 0);
+      ctx.lineTo(W, 0);
+      ctx.lineTo(W, H * 0.42);
+      ctx.closePath();
+      ctx.fill();
+
+      // Double golden outer border
+      ctx.strokeStyle = '#f5b834';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(14, 14, W - 28, H - 28);
+      ctx.strokeStyle = 'rgba(245, 184, 52, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(26, 26, W - 52, H - 52);
+
+      // Top golden header bar
+      ctx.fillStyle = '#f5b834';
+      ctx.fillRect(36, 36, W - 72, 56);
+      ctx.fillStyle = '#091020';
+      ctx.font = '900 28px "Hind Siliguri", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('বাংলা ব্যাটল (BANGLA BATTLE) · গেম নির্মাতা', W * 0.5, 65);
+
+      // Portrait frame on left side
+      const px = 56;
+      const py = 118;
+      const pw = 310;
+      const ph = 390;
+
+      ctx.save();
+      ctx.fillStyle = '#1b2640';
+      ctx.fillRect(px, py, pw, ph);
+
+      if (portraitImg && portraitImg.naturalWidth > 0) {
+        // Object-cover center-top crop so portrait fills frame sharply without distortion
+        const imgAspect = portraitImg.naturalWidth / portraitImg.naturalHeight;
+        const boxAspect = pw / ph;
+        let sx = 0;
+        let sy = 0;
+        let sw = portraitImg.naturalWidth;
+        let sh = portraitImg.naturalHeight;
+        if (imgAspect > boxAspect) {
+          sw = portraitImg.naturalHeight * boxAspect;
+          sx = (portraitImg.naturalWidth - sw) * 0.5;
+        } else {
+          sh = portraitImg.naturalWidth / boxAspect;
+          sy = (portraitImg.naturalHeight - sh) * 0.15;
+        }
+        ctx.drawImage(portraitImg, sx, sy, sw, sh, px, py, pw, ph);
+      } else {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '700 24px "Hind Siliguri", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('CREATOR', px + pw * 0.5, py + ph * 0.5);
+      }
+      ctx.restore();
+
+      // Portrait gold border
+      ctx.strokeStyle = '#f5b834';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(px, py, pw, ph);
+
+      // Right side creator details
+      const rx = 404;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '800 24px "Hind Siliguri", system-ui, sans-serif';
+      ctx.fillText('GAME CREATOR & DEVELOPER', rx, 174);
+
+      // Creator Name in bold Bengali
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 54px "Hind Siliguri", system-ui, sans-serif';
+      ctx.fillText('মোরসালিন ইসলাম আপেল', rx, 248);
+
+      // Accent divider line
+      ctx.fillStyle = '#f5b834';
+      ctx.fillRect(rx, 272, 240, 5);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 25px "Hind Siliguri", system-ui, sans-serif';
+      ctx.fillText('দিনাজপুর ৩ডি ব্যাটল রয়্যাল নির্মাতা', rx, 326);
+
+      // WhatsApp emerald badge
+      const wx = rx;
+      const wy = 368;
+      const ww = 548;
+      const wh = 96;
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(wx, wy, ww, wh);
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(wx, wy, ww, wh);
+
+      // WhatsApp circular icon
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(wx + 52, wy + wh * 0.5, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 26px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('WA', wx + 52, wy + wh * 0.5 + 1);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#bbf7d0';
+      ctx.font = '700 21px "Hind Siliguri", system-ui, sans-serif';
+      ctx.fillText('WhatsApp যোগাযোগ', wx + 98, wy + 31);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 40px system-ui, sans-serif';
+      ctx.fillText('01762783339', wx + 98, wy + 68);
+    };
+
+    drawBillboardCanvas();
+    const billboardTex = new THREE.CanvasTexture(canvas);
+    billboardTex.colorSpace = THREE.SRGBColorSpace;
+    billboardTex.anisotropy = 4;
+    creatorDisposableTexs.push(billboardTex);
+
+    // Load creator portrait photo asynchronously and refresh billboard texture when ready
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (disposed) return;
+      drawBillboardCanvas(img);
+      billboardTex.needsUpdate = true;
+    };
+    img.src = '/assets/aistudio/1764167667787__4__1b47fa11.jpg';
+
+    const rotYRad = THREE.MathUtils.degToRad(rotYDeg);
+    const group = new THREE.Group();
+    let minH = origin.y;
+    for (const [ox, oz] of [[-4.2, -1.2], [4.2, -1.2], [-4.2, 1.2], [4.2, 1.2]]) {
+      minH = Math.min(minH, terrain.getGroundHeight(origin.x + ox, origin.z + oz));
+    }
+    const groundY = origin.y;
+    group.position.set(origin.x, groundY, origin.z);
+    group.rotation.y = rotYRad;
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.45,
+      metalness: 0.65,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xf5b834,
+      roughness: 0.35,
+      metalness: 0.55,
+    });
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: billboardTex,
+      emissiveMap: billboardTex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.12,
+      roughness: 0.55,
+      metalness: 0.02,
+    });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff1c2 });
+    creatorDisposableMats.push(steelMat, goldMat, faceMat, lampMat);
+
+    // Ground-hugging concrete base plinth
+    const plinthH = Math.max(1.2, groundY + 0.65 - (minH - 0.6));
+    const plinthGeo = new THREE.BoxGeometry(8.8, plinthH, 2.0);
+    creatorDisposableGeos.push(plinthGeo);
+    const plinthMesh = new THREE.Mesh(plinthGeo, mats.stonePlinth);
+    plinthMesh.position.set(0, 0.65 - plinthH * 0.5, 0);
+    plinthMesh.receiveShadow = true;
+    group.add(plinthMesh);
+
+    // Twin steel support columns — seated cleanly into plinth (y=0.60) and ending right under bottom trim (y=2.65)
+    const pillarGeo = new THREE.BoxGeometry(0.36, 2.05, 0.34);
+    creatorDisposableGeos.push(pillarGeo);
+    for (const px of [-3.2, 3.2]) {
+      const pillar = new THREE.Mesh(pillarGeo, steelMat);
+      pillar.position.set(px, 1.625, 0);
+      group.add(pillar);
+    }
+
+    // Main steel billboard housing (8.6m wide x 4.75m tall)
+    const frameGeo = new THREE.BoxGeometry(8.7, 4.85, 0.36);
+    creatorDisposableGeos.push(frameGeo);
+    const frameMesh = new THREE.Mesh(frameGeo, steelMat);
+    frameMesh.position.set(0, 5.15, 0);
+    group.add(frameMesh);
+
+    // Golden top & bottom trim bars
+    const trimGeo = new THREE.BoxGeometry(8.82, 0.14, 0.44);
+    creatorDisposableGeos.push(trimGeo);
+    const topTrim = new THREE.Mesh(trimGeo, goldMat);
+    topTrim.position.set(0, 7.62, 0);
+    group.add(topTrim);
+    const botTrim = new THREE.Mesh(trimGeo, goldMat);
+    botTrim.position.set(0, 2.68, 0);
+    group.add(botTrim);
+
+    // Double-sided crisp canvas display panels (front + back)
+    const panelGeo = new THREE.PlaneGeometry(8.4, 4.6);
+    creatorDisposableGeos.push(panelGeo);
+    const frontPanel = new THREE.Mesh(panelGeo, faceMat);
+    frontPanel.position.set(0, 5.15, 0.195);
+    group.add(frontPanel);
+
+    const backPanel = new THREE.Mesh(panelGeo, faceMat);
+    backPanel.position.set(0, 5.15, -0.195);
+    backPanel.rotation.y = Math.PI;
+    group.add(backPanel);
+
+    // Top spotlight brackets + warm bulbs (connected cleanly to top trim on front & back)
+    const armGeo = new THREE.BoxGeometry(0.08, 0.08, 0.56);
+    const bulbGeo = new THREE.BoxGeometry(0.55, 0.1, 0.16);
+    creatorDisposableGeos.push(armGeo, bulbGeo);
+    for (const lx of [-2.8, 0, 2.8]) {
+      for (const side of [1, -1]) {
+        const arm = new THREE.Mesh(armGeo, steelMat);
+        arm.position.set(lx, 7.66, side * 0.34);
+        group.add(arm);
+        const bulb = new THREE.Mesh(bulbGeo, lampMat);
+        bulb.position.set(lx, 7.64, side * 0.6);
+        group.add(bulb);
+      }
+    }
+
+    scene.add(group);
+    addBoxCollider(origin.x, groundY + 1.8, origin.z, 8.6, 3.6, 1.9, rotYRad);
+  };
+
   // Exact Clock Tower street terrace seated flush at cottage foundation level (y = 0.85..0.90)
   // so ZERO cottage doors/windows get swallowed and ZERO corners float on the hillside!
   const buildClockTowerStreetTerrace = (ctX: number, ctY: number, ctZ: number) => {
@@ -705,6 +963,8 @@ export function buildDinajpurWorld(
   placeGlbBuilding('colorful', pRajbari.x, pRajbari.z, 40.0, 20.0, 36.0, 14.0);
   placeGlbBuilding('house', pRajbari.x - 24.0, pRajbari.z + 22.0, 11.2, 90.0, 18.0, 18.0);
   placeGlbBuilding('house', pRajbari.x + 24.0, pRajbari.z + 20.0, 11.2, -90.0, 18.0, 18.0);
+  // Subtle roadside creator billboard placed along the Rajbari–HSTU road (away from default Kantajew landing!)
+  buildCreatorBillboard(terrain.findDryLandPos(pRajbari.x + 2.0, pRajbari.z + 34.0, 0.0), -22);
 
   // 3. Ramsagar Dighi (SE) — house(ram2) shifted cleanly onto flat dry shore clear of water!
   const pRamsagar = getPoiPos('ramsagar');
@@ -1699,6 +1959,9 @@ export function buildDinajpurWorld(
       for (const im of decorInstancedMeshes) {
         im.dispose();
       }
+      for (const g of creatorDisposableGeos) g.dispose();
+      for (const m of creatorDisposableMats) m.dispose();
+      for (const t of creatorDisposableTexs) t.dispose();
       plinthStoneTex.dispose();
       plazaPavingTex.dispose();
       Object.values(mats).forEach((m) => m.dispose());
