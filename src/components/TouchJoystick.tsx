@@ -14,7 +14,21 @@ export const TouchJoystick: React.FC<TouchJoystickProps> = ({ onChange, compact 
   const maxRadius = compact ? 42 : 48;
 
   useEffect(() => {
+    const clearTouch = () => {
+      if (pointerIdRef.current !== null) {
+        pointerIdRef.current = null;
+        setKnob({ x: 0, y: 0, active: false, sprinting: false });
+        onChangeRef.current(0, 0);
+      }
+    };
+    const onVis = () => {
+      if (document.hidden) clearTouch();
+    };
+    window.addEventListener('blur', clearTouch);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
+      window.removeEventListener('blur', clearTouch);
+      document.removeEventListener('visibilitychange', onVis);
       pointerIdRef.current = null;
       onChangeRef.current(0, 0);
     };

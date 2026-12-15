@@ -23,6 +23,7 @@ import {
 import { CharacterId, QualityPreset, WEAPONS } from '../game/gameData';
 import { MatchEngineControls, MatchHudSnapshot, startMatchEngine } from '../game/matchEngine';
 import { HudElementId, HudSettingsState, hudSettingsStore } from '../game/hudSettings';
+import { audioManager } from '../game/audioManager';
 import { MinimapCanvas } from './MinimapCanvas';
 import { TouchJoystick } from './TouchJoystick';
 import { AssetStreamingBar } from './AssetStreamingBar';
@@ -70,16 +71,36 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
   useEffect(() => {
     const syncVp = () => {
-      setViewport({ w: window.innerWidth, h: window.innerHeight });
+      const vv = window.visualViewport;
+      setViewport({
+        w: Math.round(vv?.width || window.innerWidth),
+        h: Math.round(vv?.height || window.innerHeight),
+      });
       setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    const releaseAllTouchPointers = () => {
+      lookPointerRef.current = null;
+      fireDragPointerRef.current = null;
+      leftFirePointerIdRef.current = null;
+      engineRef.current?.setMobileFiring(false);
+      engineRef.current?.setMobileMove(0, 0);
+    };
+    const onVis = () => {
+      if (document.hidden) releaseAllTouchPointers();
     };
     window.addEventListener('resize', syncVp);
     window.addEventListener('orientationchange', syncVp);
+    window.visualViewport?.addEventListener('resize', syncVp);
     document.addEventListener('fullscreenchange', syncVp);
+    window.addEventListener('blur', releaseAllTouchPointers);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       window.removeEventListener('resize', syncVp);
       window.removeEventListener('orientationchange', syncVp);
+      window.visualViewport?.removeEventListener('resize', syncVp);
       document.removeEventListener('fullscreenchange', syncVp);
+      window.removeEventListener('blur', releaseAllTouchPointers);
+      document.removeEventListener('visibilitychange', onVis);
     };
   }, []);
 
@@ -179,6 +200,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
   // Multi-touch open-area camera drag look
   const handleLookDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    audioManager.unlock();
     if (!mobileControlsEnabled || lookPointerRef.current) return;
     lookPointerRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     try {
@@ -207,6 +229,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
   // Free Fire Style Right Big Fire Button: Hold to Shoot + Drag Thumb Simultaneously to Aim!
   const handleRightFireDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    audioManager.unlock();
     if (fireDragPointerRef.current) return;
     fireDragPointerRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     try {
@@ -238,6 +261,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
   const handleLeftFireDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.stopPropagation();
+    audioManager.unlock();
     if (leftFirePointerIdRef.current !== null) return;
     leftFirePointerIdRef.current = e.pointerId;
     try {
@@ -258,7 +282,7 @@ export const MatchView: React.FC<MatchViewProps> = ({
 
   const isCompactPhone = mobileControlsEnabled && (viewport.h < 500 || viewport.w < 780);
   const isPortraitPhone = mobileControlsEnabled && viewport.h > viewport.w && viewport.w < 600;
-  const minimapSize = mobileControlsEnabled ? (isCompactPhone ? 88 : 112) : 156;
+  const minimapSize = mobileControlsEnabled ? (isPortraitPhone ? 78 : isCompactPhone ? 88 : 112) : 156;
 
   const hpPct = hud ? Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100)) : 100;
   const armorPct = hud ? Math.max(0, Math.min(100, (hud.armor / hud.maxArmor) * 100)) : 50;
@@ -266,10 +290,36 @@ export const MatchView: React.FC<MatchViewProps> = ({
   const layout = hudSettings.layout;
   const hudPosStyle = (id: HudElementId): React.CSSProperties => {
     const cfg = layout[id];
+    let x = cfg.x;
+    let y = cfg.y;
+    let scale = cfg.scale;
+
+    // Prevent HUD edge clipping on narrow portrait phones (e.g. 360px-430px wide)
+    if (isPortraitPhone) {
+      scale = cfg.scale * 0.82;
+      if (id === 'minimap') {
+        x = Math.max(x, 16);
+        y = Math.max(y, 13);
+      } else if (id === 'statusBar') {
+        x = Math.min(x, 74);
+        y = Math.max(y, 5.5);
+      } else if (id === 'weapons') {
+        x = Math.min(x, 81);
+      } else if (id === 'joystick') {
+        x = Math.max(x, 18);
+      } else if (id === 'scope' || id === 'jump' || id === 'crouch') {
+        x = Math.min(x, 90);
+      }
+    } else if (isCompactPhone) {
+      scale = cfg.scale * 0.92;
+      if (id === 'minimap') x = Math.max(x, 11);
+      if (id === 'statusBar') x = Math.min(x, 84);
+    }
+
     return {
-      left: `${cfg.x}%`,
-      top: `${cfg.y}%`,
-      transform: `translate(-50%, -50%) scale(${cfg.scale})`,
+      left: `${x}%`,
+      top: `${y}%`,
+      transform: `translate(-50%, -50%) scale(${scale})`,
       opacity: cfg.opacity,
     };
   };
